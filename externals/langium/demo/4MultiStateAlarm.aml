@@ -1,0 +1,25 @@
+app RedButton initial state ready {
+	bricks
+		Actuator red_led : 12
+		Actuator buzzer : 11
+		Sensor button : 10
+	
+	states
+		ready {
+			red_led <= LOW
+			buzzer <= LOW
+			button is HIGH => buzz
+		}
+		buzz {
+			red_led <= LOW
+			buzzer <= HIGH
+			button is HIGH => led
+		}
+		led {
+			red_led <= HIGH
+			buzzer <= LOW
+			button is HIGH => ready
+		}
+
+}
+
