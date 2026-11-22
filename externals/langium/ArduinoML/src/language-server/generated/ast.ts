@@ -14,6 +14,14 @@ export function isBrick(item: unknown): item is Brick {
     return reflection.isInstance(item, Brick);
 }
 
+export type FirstCondition = Condition | OneCondition;
+
+export const FirstCondition = 'FirstCondition';
+
+export function isFirstCondition(item: unknown): item is FirstCondition {
+    return reflection.isInstance(item, FirstCondition);
+}
+
 export interface Action extends AstNode {
     readonly $container: State;
     readonly $type: 'Action';
@@ -54,6 +62,33 @@ export function isApp(item: unknown): item is App {
     return reflection.isInstance(item, App);
 }
 
+export interface Condition extends AstNode {
+    readonly $container: Condition | Transition;
+    readonly $type: 'Condition';
+    first: FirstCondition
+    operator?: 'and' | 'or'
+    others?: Condition
+}
+
+export const Condition = 'Condition';
+
+export function isCondition(item: unknown): item is Condition {
+    return reflection.isInstance(item, Condition);
+}
+
+export interface OneCondition extends AstNode {
+    readonly $container: Condition | Transition;
+    readonly $type: 'OneCondition';
+    sensor: Reference<Sensor>
+    value: Signal
+}
+
+export const OneCondition = 'OneCondition';
+
+export function isOneCondition(item: unknown): item is OneCondition {
+    return reflection.isInstance(item, OneCondition);
+}
+
 export interface Sensor extends AstNode {
     readonly $container: App;
     readonly $type: 'Sensor';
@@ -68,7 +103,7 @@ export function isSensor(item: unknown): item is Sensor {
 }
 
 export interface Signal extends AstNode {
-    readonly $container: Action | Transition;
+    readonly $container: Action | OneCondition;
     readonly $type: 'Signal';
     value: string
 }
@@ -96,9 +131,8 @@ export function isState(item: unknown): item is State {
 export interface Transition extends AstNode {
     readonly $container: State;
     readonly $type: 'Transition';
+    condition: Condition
     next: Reference<State>
-    sensor: Reference<Sensor>
-    value: Signal
 }
 
 export const Transition = 'Transition';
@@ -112,6 +146,9 @@ export interface ArduinoMlAstType {
     Actuator: Actuator
     App: App
     Brick: Brick
+    Condition: Condition
+    FirstCondition: FirstCondition
+    OneCondition: OneCondition
     Sensor: Sensor
     Signal: Signal
     State: State
@@ -121,7 +158,7 @@ export interface ArduinoMlAstType {
 export class ArduinoMlAstReflection extends AbstractAstReflection {
 
     getAllTypes(): string[] {
-        return ['Action', 'Actuator', 'App', 'Brick', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['Action', 'Actuator', 'App', 'Brick', 'Condition', 'FirstCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
 
     protected override computeIsSubtype(subtype: string, supertype: string): boolean {
@@ -129,6 +166,10 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case Actuator:
             case Sensor: {
                 return this.isSubtype(Brick, supertype);
+            }
+            case Condition:
+            case OneCondition: {
+                return this.isSubtype(FirstCondition, supertype);
             }
             default: {
                 return false;
@@ -146,7 +187,7 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case 'Transition:next': {
                 return State;
             }
-            case 'Transition:sensor': {
+            case 'OneCondition:sensor': {
                 return Sensor;
             }
             default: {

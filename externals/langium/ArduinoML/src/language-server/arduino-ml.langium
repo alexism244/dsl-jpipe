@@ -30,12 +30,20 @@ State :
 		transition=Transition
 	'}';
 
-
 Action :
 	actuator=[Actuator:ID] '<=' value=Signal;
 
 Transition :
-	sensor=[Sensor:ID] 'is' value=Signal '=>' next=[State:ID];
+	condition=Condition '=>' next=[State:ID];
+
+Condition :
+	first=FirstCondition (operator=('and' | 'or') others=Condition)?;
+
+FirstCondition :
+	OneCondition | '(' Condition ')';
+
+OneCondition :
+	sensor=[Sensor:ID] 'is' value=Signal;
 
 Signal:
     value=(HIGH | LOW);

@@ -7,6 +7,7 @@ exports.generateInoFile = void 0;
 const fs_1 = __importDefault(require("fs"));
 const langium_1 = require("langium");
 const path_1 = __importDefault(require("path"));
+const ast_1 = require("../language-server/generated/ast");
 const cli_util_1 = require("./cli-util");
 function generateInoFile(app, filePath, destination) {
     const data = (0, cli_util_1.extractDestinationAndName)(filePath, destination);
@@ -86,13 +87,52 @@ function compileAction(action, fileNode) {
     fileNode.append(`
 					digitalWrite(` + ((_a = action.actuator.ref) === null || _a === void 0 ? void 0 : _a.outputPin) + `,` + action.value.value + `);`);
 }
+function collectSensors(condition, sensors) {
+    const collectFirst = (first) => {
+        if ((0, ast_1.isOneCondition)(first)) {
+            if (first.sensor.ref)
+                sensors.add(first.sensor.ref);
+        }
+        else {
+            collectSensors(first, sensors);
+        }
+    };
+    collectFirst(condition.first);
+    if (condition.others) {
+        collectSensors(condition.others, sensors);
+    }
+}
+function compileCondition(condition) {
+    const compileFirst = (first) => {
+        var _a, _b;
+        if ((0, ast_1.isOneCondition)(first)) {
+            return `digitalRead(` + ((_a = first.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + first.value.value + ` && ` + ((_b = first.sensor.ref) === null || _b === void 0 ? void 0 : _b.name) + `BounceGuard`;
+        }
+        return `(` + compileCondition(first) + `)`;
+    };
+    const firstExpr = compileFirst(condition.first);
+    if (condition.operator && condition.others) {
+        const op = condition.operator === 'and' ? '&&' : '||';
+        return `(` + firstExpr + `) ` + op + ` (` + compileCondition(condition.others) + `)`;
+    }
+    return firstExpr;
+}
 function compileTransition(transition, fileNode) {
-    var _a, _b, _c, _d, _e, _f;
+    var _a;
+    const sensors = new Set();
+    collectSensors(transition.condition, sensors);
+    for (const sensor of sensors) {
+        fileNode.append(`
+		 			` + sensor.name + `BounceGuard = millis() - ` + sensor.name + `LastDebounceTime > debounce;`);
+    }
     fileNode.append(`
-		 			` + ((_a = transition.sensor.ref) === null || _a === void 0 ? void 0 : _a.name) + `BounceGuard = millis() - ` + ((_b = transition.sensor.ref) === null || _b === void 0 ? void 0 : _b.name) + `LastDebounceTime > debounce;
-					if( digitalRead(` + ((_c = transition.sensor.ref) === null || _c === void 0 ? void 0 : _c.inputPin) + `) == ` + transition.value.value + ` && ` + ((_d = transition.sensor.ref) === null || _d === void 0 ? void 0 : _d.name) + `BounceGuard) {
-						` + ((_e = transition.sensor.ref) === null || _e === void 0 ? void 0 : _e.name) + `LastDebounceTime = millis();
-						currentState = ` + ((_f = transition.next.ref) === null || _f === void 0 ? void 0 : _f.name) + `;
+					if( ` + compileCondition(transition.condition) + `) {`);
+    for (const sensor of sensors) {
+        fileNode.append(`
+						` + sensor.name + `LastDebounceTime = millis();`);
+    }
+    fileNode.append(`
+						currentState = ` + ((_a = transition.next.ref) === null || _a === void 0 ? void 0 : _a.name) + `;
 					}
 		`);
 }

@@ -1,0 +1,17 @@
+app RedButton initial state off {
+	bricks
+		Actuator buzzer : 12
+		Sensor button1 : 10
+		Sensor button2 : 11
+	
+	states
+		off {
+			buzzer <= LOW
+			(button1 is HIGH) and (button2 is HIGH) => on
+		}
+		on {
+			buzzer <= HIGH
+			(button1 is LOW) or (button2 is LOW) => off
+		}
+}
+

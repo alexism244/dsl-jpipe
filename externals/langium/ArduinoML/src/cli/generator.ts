@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, Actuator, App, Sensor, State, Transition } from '../language-server/generated/ast';
+import { Action, Actuator, App, Condition, FirstCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
 import { extractDestinationAndName } from './cli-util';
 
 export function generateInoFile(app: App, filePath: string, destination: string | undefined): string {
@@ -98,11 +98,49 @@ long `+brick.name+`LastDebounceTime = 0;
 					digitalWrite(`+action.actuator.ref?.outputPin+`,`+action.value.value+`);`)
 	}
 
+	function collectSensors(condition: Condition, sensors: Set<Sensor>): void {
+		const collectFirst = (first: FirstCondition) => {
+			if (isOneCondition(first)) {
+				if (first.sensor.ref) sensors.add(first.sensor.ref);
+			} else {
+				collectSensors(first, sensors);
+			}
+		};
+		collectFirst(condition.first);
+		if (condition.others) {
+			collectSensors(condition.others, sensors);
+		}
+	}
+
+	function compileCondition(condition: Condition): string {
+		const compileFirst = (first: FirstCondition): string => {
+			if (isOneCondition(first)) {
+				return `digitalRead(`+first.sensor.ref?.inputPin+`) == `+first.value.value+` && `+first.sensor.ref?.name+`BounceGuard`;
+			}
+			return `(`+compileCondition(first)+`)`;
+		};
+		const firstExpr = compileFirst(condition.first);
+		if (condition.operator && condition.others) {
+			const op = condition.operator === 'and' ? '&&' : '||';
+			return `(`+firstExpr+`) `+op+` (`+compileCondition(condition.others)+`)`;
+		}
+		return firstExpr;
+	}
+
 	function compileTransition(transition: Transition, fileNode:CompositeGeneratorNode) {
+		const sensors = new Set<Sensor>();
+		collectSensors(transition.condition, sensors);
+		for (const sensor of sensors) {
+			fileNode.append(`
+		 			`+sensor.name+`BounceGuard = millis() - `+sensor.name+`LastDebounceTime > debounce;`)
+		}
 		fileNode.append(`
-		 			`+transition.sensor.ref?.name+`BounceGuard = millis() - `+transition.sensor.ref?.name+`LastDebounceTime > debounce;
-					if( digitalRead(`+transition.sensor.ref?.inputPin+`) == `+transition.value.value+` && `+transition.sensor.ref?.name+`BounceGuard) {
-						`+transition.sensor.ref?.name+`LastDebounceTime = millis();
+					if( `+compileCondition(transition.condition)+`) {`)
+		for (const sensor of sensors) {
+			fileNode.append(`
+						`+sensor.name+`LastDebounceTime = millis();`)
+		}
+		fileNode.append(`
 						currentState = `+transition.next.ref?.name+`;
 					}
 		`)
