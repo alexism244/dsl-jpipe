@@ -37,7 +37,8 @@ Transition :
 	condition=Condition '=>' next=[State:ID];
 
 Condition :
-	first=FirstCondition (operator=('and' | 'or') others=Condition)?;
+	first=FirstCondition (operator=('and' | 'or') others=Condition)?
+	| 'not' Condition;
 
 FirstCondition :
 	OneCondition | '(' Condition ')';

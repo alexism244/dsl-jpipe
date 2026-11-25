@@ -7,7 +7,7 @@ app RedButton initial state off {
 	states
 		off {
 			buzzer <= LOW
-			(button1 is HIGH) and (button2 is HIGH) => on
+			button1 is HIGH and button2 is HIGH => on
 		}
 		on {
 			buzzer <= HIGH
