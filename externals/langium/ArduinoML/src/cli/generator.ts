@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, Actuator, App, Condition, FirstCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
+import { Action, Actuator, App, Condition, FirstCondition, isNotCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
 import { extractDestinationAndName } from './cli-util';
 
 export function generateInoFile(app: App, filePath: string, destination: string | undefined): string {
@@ -102,6 +102,8 @@ long `+brick.name+`LastDebounceTime = 0;
 		const collectFirst = (first: FirstCondition) => {
 			if (isOneCondition(first)) {
 				if (first.sensor.ref) sensors.add(first.sensor.ref);
+			} else if (isNotCondition(first)) {
+				collectFirst(first.condition);
 			} else {
 				collectSensors(first, sensors);
 			}
@@ -115,14 +117,17 @@ long `+brick.name+`LastDebounceTime = 0;
 	function compileCondition(condition: Condition): string {
 		const compileFirst = (first: FirstCondition): string => {
 			if (isOneCondition(first)) {
-				return `digitalRead(`+first.sensor.ref?.inputPin+`) == `+first.value.value+` && `+first.sensor.ref?.name+`BounceGuard`;
+				return `digitalRead(`+first.sensor.ref?.inputPin+`) == `+first.value.value;
+			}
+			if (isNotCondition(first)) {
+				return `!(`+compileFirst(first.condition)+`)`;
 			}
 			return `(`+compileCondition(first)+`)`;
 		};
 		const firstExpr = compileFirst(condition.first);
 		if (condition.operator && condition.others) {
 			const op = condition.operator === 'and' ? '&&' : '||';
-			return `(`+firstExpr+`) `+op+` (`+compileCondition(condition.others)+`)`;
+			return `(`+firstExpr+` `+op+` `+compileCondition(condition.others)+`)`;
 		}
 		return firstExpr;
 	}
@@ -134,8 +139,9 @@ long `+brick.name+`LastDebounceTime = 0;
 			fileNode.append(`
 		 			`+sensor.name+`BounceGuard = millis() - `+sensor.name+`LastDebounceTime > debounce;`)
 		}
+		const bounceGuards = Array.from(sensors).map(s => s.name+`BounceGuard`).join(' && ');
 		fileNode.append(`
-					if( `+compileCondition(transition.condition)+`) {`)
+					if( (`+compileCondition(transition.condition)+`) && `+bounceGuards+`) {`)
 		for (const sensor of sensors) {
 			fileNode.append(`
 						`+sensor.name+`LastDebounceTime = millis();`)
