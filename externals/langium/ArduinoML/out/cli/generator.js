@@ -93,6 +93,9 @@ function collectSensors(condition, sensors) {
             if (first.sensor.ref)
                 sensors.add(first.sensor.ref);
         }
+        else if ((0, ast_1.isNotCondition)(first)) {
+            collectFirst(first.condition);
+        }
         else {
             collectSensors(first, sensors);
         }
@@ -104,16 +107,19 @@ function collectSensors(condition, sensors) {
 }
 function compileCondition(condition) {
     const compileFirst = (first) => {
-        var _a, _b;
+        var _a;
         if ((0, ast_1.isOneCondition)(first)) {
-            return `digitalRead(` + ((_a = first.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + first.value.value + ` && ` + ((_b = first.sensor.ref) === null || _b === void 0 ? void 0 : _b.name) + `BounceGuard`;
+            return `digitalRead(` + ((_a = first.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + first.value.value;
+        }
+        if ((0, ast_1.isNotCondition)(first)) {
+            return `!(` + compileFirst(first.condition) + `)`;
         }
         return `(` + compileCondition(first) + `)`;
     };
     const firstExpr = compileFirst(condition.first);
     if (condition.operator && condition.others) {
         const op = condition.operator === 'and' ? '&&' : '||';
-        return `(` + firstExpr + `) ` + op + ` (` + compileCondition(condition.others) + `)`;
+        return `(` + firstExpr + ` ` + op + ` ` + compileCondition(condition.others) + `)`;
     }
     return firstExpr;
 }
@@ -125,8 +131,9 @@ function compileTransition(transition, fileNode) {
         fileNode.append(`
 		 			` + sensor.name + `BounceGuard = millis() - ` + sensor.name + `LastDebounceTime > debounce;`);
     }
+    const bounceGuards = Array.from(sensors).map(s => s.name + `BounceGuard`).join(' && ');
     fileNode.append(`
-					if( ` + compileCondition(transition.condition) + `) {`);
+					if( (` + compileCondition(transition.condition) + `) && ` + bounceGuards + `) {`);
     for (const sensor of sensors) {
         fileNode.append(`
 						` + sensor.name + `LastDebounceTime = millis();`);
