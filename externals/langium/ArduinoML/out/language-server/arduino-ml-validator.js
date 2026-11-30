@@ -63,11 +63,8 @@ class ArduinoMlValidator {
                     accept(severity, message, { node: brick, property: 'inputPin' });
                 }
             };
-            if (pin < 0 || pin > 13) {
-                report('error', `Pin ${pin} is invalid on Arduino Uno (digital pins must be between 0 and 13).`);
-            }
-            else if (pin === 0 || pin === 1) {
-                report('warning', `Pin ${pin} is reserved for Serial (RX/TX) on Arduino Uno and should be avoided.`);
+            if (pin < 8 || pin > 12) {
+                report('error', `Pin ${pin} is invalid on the Electronic Bricks shield (digital pins must be between 8 and 12).`);
             }
             const existing = usedPins.get(pin);
             if (existing) {
