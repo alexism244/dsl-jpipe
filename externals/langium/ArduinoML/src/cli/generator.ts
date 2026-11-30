@@ -1,8 +1,8 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, App, AbstractCondition, DigitalActuator, isActuatorAction, isLCD, isNotCondition, isOneCondition, LCD, Sensor, State, Transition } from '../language-server/generated/ast';
-import { LCD_BUS_PINS, LCD_COLUMNS, LCD_ROWS } from '../language-server/arduino-ml-validator';
+import { Action, App, AbstractCondition, DigitalActuator, isActuatorAction, isDigitalActuator, isLCD, isNotCondition, isOneCondition, isSensor, LCD, Sensor, State, Transition } from '../language-server/generated/ast';
+import { BRICK_STATE_WIDTH, LCD_BUS_PINS, LCD_COLUMNS, LCD_ROWS } from '../language-server/arduino-ml-validator';
 import { extractDestinationAndName } from './cli-util';
 
 export function generateInoFile(app: App, filePath: string, destination: string | undefined): string {
@@ -116,14 +116,25 @@ long `+brick.name+`LastDebounceTime = 0;
 					digitalWrite(`+action.actuator.ref?.outputPin+`,`+action.value.value+`);`)
 			return;
 		}
+		// The state of a sensor/actuator is shown as ON/OFF after the text: both full screens are
+		// built here and the sketch picks one with digitalRead (an output pin reads back what was written).
+		const brick = action.brick?.ref;
+		const pin = isSensor(brick) ? brick.inputPin : isDigitalActuator(brick) ? brick.outputPin : undefined;
+		// never split ON/OFF across the two rows: if it would straddle them, start it on the second row
+		const straddles = action.text.length < LCD_COLUMNS && action.text.length + BRICK_STATE_WIDTH > LCD_COLUMNS;
+		const prefix = straddles ? action.text.padEnd(LCD_COLUMNS) : action.text;
+		const screenSize = LCD_COLUMNS * LCD_ROWS;
+		const screenOn = (pin === undefined ? action.text : prefix + 'ON').padEnd(screenSize);
+		const screenOff = (pin === undefined ? action.text : prefix + 'OFF').padEnd(screenSize);
 		// lcd.print does not wrap to the second row: write each row explicitly,
 		// padded with spaces so the previous text is erased without an lcd.clear() flicker on every loop
-		const text = action.text.padEnd(LCD_COLUMNS * LCD_ROWS);
 		for (let row = 0; row < LCD_ROWS; row++) {
-			const line = text.slice(row * LCD_COLUMNS, (row + 1) * LCD_COLUMNS);
+			const lineOn = JSON.stringify(screenOn.slice(row * LCD_COLUMNS, (row + 1) * LCD_COLUMNS));
+			const lineOff = JSON.stringify(screenOff.slice(row * LCD_COLUMNS, (row + 1) * LCD_COLUMNS));
+			const line = lineOn === lineOff ? lineOn : `digitalRead(`+pin+`) == HIGH ? `+lineOn+` : `+lineOff;
 			fileNode.append(`
 					`+action.lcd.ref?.name+`.setCursor(0, `+row+`);
-					`+action.lcd.ref?.name+`.print(`+JSON.stringify(line)+`);`)
+					`+action.lcd.ref?.name+`.print(`+line+`);`)
 		}
 	}
 

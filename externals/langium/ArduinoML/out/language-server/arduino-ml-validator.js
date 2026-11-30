@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ArduinoMlValidator = exports.registerValidationChecks = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BUS_PINS = void 0;
+exports.ArduinoMlValidator = exports.registerValidationChecks = exports.BRICK_STATE_WIDTH = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BUS_PINS = void 0;
 const ast_1 = require("./generated/ast");
 exports.LCD_BUS_PINS = {
     1: [2, 3, 4, 5, 6, 7, 8],
@@ -8,6 +8,8 @@ exports.LCD_BUS_PINS = {
 };
 exports.LCD_COLUMNS = 16;
 exports.LCD_ROWS = 2;
+/** Width of a displayed brick state: 'ON' or 'OFF'. */
+exports.BRICK_STATE_WIDTH = 3;
 function registerValidationChecks(services) {
     const registry = services.validation.ValidationRegistry;
     const validator = services.validation.ArduinoMlValidator;
@@ -19,7 +21,10 @@ function registerValidationChecks(services) {
             validator.checkStateMachine
         ],
         LCD: validator.checkLcdBus,
-        DisplayAction: validator.checkDisplayLength
+        DisplayAction: [
+            validator.checkDisplayLength,
+            validator.checkDisplayedBrick
+        ]
     };
     registry.register(checks, validator);
 }
@@ -86,8 +91,16 @@ class ArduinoMlValidator {
     }
     checkDisplayLength(action, accept) {
         const max = exports.LCD_COLUMNS * exports.LCD_ROWS;
-        if (action.text.length > max) {
-            accept('error', `Text is ${action.text.length} characters long, the LCD screen (${exports.LCD_COLUMNS}x${exports.LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
+        const length = action.text.length + (action.brick ? exports.BRICK_STATE_WIDTH : 0);
+        if (length > max) {
+            const detail = action.brick ? ` (text + ${exports.BRICK_STATE_WIDTH} for ON/OFF)` : '';
+            accept('error', `Message is ${length} characters long${detail}, the LCD screen (${exports.LCD_COLUMNS}x${exports.LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
+        }
+    }
+    checkDisplayedBrick(action, accept) {
+        var _a, _b, _c;
+        if ((0, ast_1.isLCD)((_a = action.brick) === null || _a === void 0 ? void 0 : _a.ref)) {
+            accept('error', `'${(_c = (_b = action.brick) === null || _b === void 0 ? void 0 : _b.ref) === null || _c === void 0 ? void 0 : _c.name}' is an LCD screen: only the state of a sensor or an actuator can be displayed.`, { node: action, property: 'brick' });
         }
     }
     checkStateMachine(app, accept) {

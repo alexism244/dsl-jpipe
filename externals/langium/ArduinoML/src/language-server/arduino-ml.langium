@@ -42,7 +42,7 @@ ActuatorAction :
 	actuator=[DigitalActuator:ID] '<=' value=Signal;
 
 DisplayAction :
-	lcd=[LCD:ID] '<=' text=STRING;
+	lcd=[LCD:ID] '<=' text=STRING ('+' brick=[Brick:ID])?;
 
 Transition :
 	condition=AbstractCondition '=>' next=[State:ID];

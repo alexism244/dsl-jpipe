@@ -125,6 +125,9 @@ class ArduinoMlAstReflection extends langium_1.AbstractAstReflection {
             case 'Transition:next': {
                 return exports.State;
             }
+            case 'DisplayAction:brick': {
+                return exports.Brick;
+            }
             case 'DisplayAction:lcd': {
                 return exports.LCD;
             }

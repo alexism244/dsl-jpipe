@@ -95,6 +95,7 @@ export function isDigitalActuator(item: unknown): item is DigitalActuator {
 export interface DisplayAction extends AstNode {
     readonly $container: State;
     readonly $type: 'DisplayAction';
+    brick?: Reference<Brick>
     lcd: Reference<LCD>
     text: string
 }
@@ -254,6 +255,9 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case 'App:initial':
             case 'Transition:next': {
                 return State;
+            }
+            case 'DisplayAction:brick': {
+                return Brick;
             }
             case 'DisplayAction:lcd': {
                 return LCD;

@@ -99,20 +99,31 @@ function compileState(state, fileNode) {
 				break;`);
 }
 function compileAction(action, fileNode) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if ((0, ast_1.isActuatorAction)(action)) {
         fileNode.append(`
 					digitalWrite(` + ((_a = action.actuator.ref) === null || _a === void 0 ? void 0 : _a.outputPin) + `,` + action.value.value + `);`);
         return;
     }
+    // The state of a sensor/actuator is shown as ON/OFF after the text: both full screens are
+    // built here and the sketch picks one with digitalRead (an output pin reads back what was written).
+    const brick = (_b = action.brick) === null || _b === void 0 ? void 0 : _b.ref;
+    const pin = (0, ast_1.isSensor)(brick) ? brick.inputPin : (0, ast_1.isDigitalActuator)(brick) ? brick.outputPin : undefined;
+    // never split ON/OFF across the two rows: if it would straddle them, start it on the second row
+    const straddles = action.text.length < arduino_ml_validator_1.LCD_COLUMNS && action.text.length + arduino_ml_validator_1.BRICK_STATE_WIDTH > arduino_ml_validator_1.LCD_COLUMNS;
+    const prefix = straddles ? action.text.padEnd(arduino_ml_validator_1.LCD_COLUMNS) : action.text;
+    const screenSize = arduino_ml_validator_1.LCD_COLUMNS * arduino_ml_validator_1.LCD_ROWS;
+    const screenOn = (pin === undefined ? action.text : prefix + 'ON').padEnd(screenSize);
+    const screenOff = (pin === undefined ? action.text : prefix + 'OFF').padEnd(screenSize);
     // lcd.print does not wrap to the second row: write each row explicitly,
     // padded with spaces so the previous text is erased without an lcd.clear() flicker on every loop
-    const text = action.text.padEnd(arduino_ml_validator_1.LCD_COLUMNS * arduino_ml_validator_1.LCD_ROWS);
     for (let row = 0; row < arduino_ml_validator_1.LCD_ROWS; row++) {
-        const line = text.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS);
+        const lineOn = JSON.stringify(screenOn.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS));
+        const lineOff = JSON.stringify(screenOff.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS));
+        const line = lineOn === lineOff ? lineOn : `digitalRead(` + pin + `) == HIGH ? ` + lineOn + ` : ` + lineOff;
         fileNode.append(`
-					` + ((_b = action.lcd.ref) === null || _b === void 0 ? void 0 : _b.name) + `.setCursor(0, ` + row + `);
-					` + ((_c = action.lcd.ref) === null || _c === void 0 ? void 0 : _c.name) + `.print(` + JSON.stringify(line) + `);`);
+					` + ((_c = action.lcd.ref) === null || _c === void 0 ? void 0 : _c.name) + `.setCursor(0, ` + row + `);
+					` + ((_d = action.lcd.ref) === null || _d === void 0 ? void 0 : _d.name) + `.print(` + line + `);`);
     }
 }
 function collectSensors(condition, sensors) {

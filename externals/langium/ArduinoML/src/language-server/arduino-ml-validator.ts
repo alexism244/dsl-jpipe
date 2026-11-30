@@ -9,6 +9,8 @@ export const LCD_BUS_PINS: Record<number, number[]> = {
 
 export const LCD_COLUMNS = 16;
 export const LCD_ROWS = 2;
+/** Width of a displayed brick state: 'ON' or 'OFF'. */
+export const BRICK_STATE_WIDTH = 3;
 
 export function registerValidationChecks(services: ArduinoMlServices) {
     const registry = services.validation.ValidationRegistry;
@@ -21,7 +23,10 @@ export function registerValidationChecks(services: ArduinoMlServices) {
             validator.checkStateMachine
         ],
         LCD: validator.checkLcdBus,
-        DisplayAction: validator.checkDisplayLength
+        DisplayAction: [
+            validator.checkDisplayLength,
+            validator.checkDisplayedBrick
+        ]
     };
     registry.register(checks, validator);
 }
@@ -91,8 +96,16 @@ export class ArduinoMlValidator {
 
     checkDisplayLength(action: DisplayAction, accept: ValidationAcceptor): void {
         const max = LCD_COLUMNS * LCD_ROWS;
-        if (action.text.length > max) {
-            accept('error', `Text is ${action.text.length} characters long, the LCD screen (${LCD_COLUMNS}x${LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
+        const length = action.text.length + (action.brick ? BRICK_STATE_WIDTH : 0);
+        if (length > max) {
+            const detail = action.brick ? ` (text + ${BRICK_STATE_WIDTH} for ON/OFF)` : '';
+            accept('error', `Message is ${length} characters long${detail}, the LCD screen (${LCD_COLUMNS}x${LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
+        }
+    }
+
+    checkDisplayedBrick(action: DisplayAction, accept: ValidationAcceptor): void {
+        if (isLCD(action.brick?.ref)) {
+            accept('error', `'${action.brick?.ref?.name}' is an LCD screen: only the state of a sensor or an actuator can be displayed.`, { node: action, property: 'brick' });
         }
     }
 
