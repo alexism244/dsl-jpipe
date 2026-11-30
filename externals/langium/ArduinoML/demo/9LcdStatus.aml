@@ -1,0 +1,23 @@
+app LcdStatus initial state ready {
+	bricks
+		Sensor button : 8
+		Actuator led : 9
+		LCD screen : bus 2
+
+	states
+		ready {
+			led <= LOW
+			screen <= "Press the button"
+			button is HIGH => lit
+		}
+		lit {
+			led <= HIGH
+			screen <= "led := " + led
+			button is HIGH => watch
+		}
+		watch {
+			led <= LOW
+			screen <= "button := " + button
+			button is HIGH => ready
+		}
+}
