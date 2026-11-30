@@ -8,6 +8,7 @@ const fs_1 = __importDefault(require("fs"));
 const langium_1 = require("langium");
 const path_1 = __importDefault(require("path"));
 const ast_1 = require("../language-server/generated/ast");
+const arduino_ml_validator_1 = require("../language-server/arduino-ml-validator");
 const cli_util_1 = require("./cli-util");
 function generateInoFile(app, filePath, destination) {
     const data = (0, cli_util_1.extractDestinationAndName)(filePath, destination);
@@ -31,6 +32,14 @@ long debounce = 200;
 enum STATE {` + app.states.map(s => s.name).join(', ') + `};
 
 STATE currentState = ` + ((_a = app.initial.ref) === null || _a === void 0 ? void 0 : _a.name) + `;`, langium_1.NL);
+    const lcds = app.bricks.filter(ast_1.isLCD);
+    if (lcds.length > 0) {
+        fileNode.append(`
+#include <LiquidCrystal.h>`, langium_1.NL);
+        for (const lcd of lcds) {
+            fileNode.append(`LiquidCrystal ` + lcd.name + `(` + arduino_ml_validator_1.LCD_BUS_PINS[lcd.bus].join(', ') + `); // bus ` + lcd.bus, langium_1.NL);
+        }
+    }
     for (const brick of app.bricks) {
         if ("inputPin" in brick) {
             fileNode.append(`
@@ -45,6 +54,9 @@ long ` + brick.name + `LastDebounceTime = 0;
     for (const brick of app.bricks) {
         if ("inputPin" in brick) {
             compileSensor(brick, fileNode);
+        }
+        else if ((0, ast_1.isLCD)(brick)) {
+            compileLcd(brick, fileNode);
         }
         else {
             compileActuator(brick, fileNode);
@@ -66,6 +78,10 @@ function compileActuator(actuator, fileNode) {
     fileNode.append(`
 		pinMode(` + actuator.outputPin + `, OUTPUT); // ` + actuator.name + ` [Actuator]`);
 }
+function compileLcd(lcd, fileNode) {
+    fileNode.append(`
+		` + lcd.name + `.begin(` + arduino_ml_validator_1.LCD_COLUMNS + `, ` + arduino_ml_validator_1.LCD_ROWS + `); // ` + lcd.name + ` [LCD]`);
+}
 function compileSensor(sensor, fileNode) {
     fileNode.append(`
 		pinMode(` + sensor.inputPin + `, INPUT); // ` + sensor.name + ` [Sensor]`);
@@ -83,9 +99,21 @@ function compileState(state, fileNode) {
 				break;`);
 }
 function compileAction(action, fileNode) {
-    var _a;
-    fileNode.append(`
+    var _a, _b, _c;
+    if ((0, ast_1.isActuatorAction)(action)) {
+        fileNode.append(`
 					digitalWrite(` + ((_a = action.actuator.ref) === null || _a === void 0 ? void 0 : _a.outputPin) + `,` + action.value.value + `);`);
+        return;
+    }
+    // lcd.print does not wrap to the second row: write each row explicitly,
+    // padded with spaces so the previous text is erased without an lcd.clear() flicker on every loop
+    const text = action.text.padEnd(arduino_ml_validator_1.LCD_COLUMNS * arduino_ml_validator_1.LCD_ROWS);
+    for (let row = 0; row < arduino_ml_validator_1.LCD_ROWS; row++) {
+        const line = text.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS);
+        fileNode.append(`
+					` + ((_b = action.lcd.ref) === null || _b === void 0 ? void 0 : _b.name) + `.setCursor(0, ` + row + `);
+					` + ((_c = action.lcd.ref) === null || _c === void 0 ? void 0 : _c.name) + `.print(` + JSON.stringify(line) + `);`);
+    }
 }
 function collectSensors(condition, sensors) {
     const collectFirst = (first) => {

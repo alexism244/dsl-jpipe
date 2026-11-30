@@ -1,7 +1,8 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, Actuator, App, Condition, AbstractCondition, isNotCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
+import { Action, App, Condition, AbstractCondition, DigitalActuator, isActuatorAction, isLCD, isNotCondition, isOneCondition, LCD, Sensor, State, Transition } from '../language-server/generated/ast';
+import { LCD_BUS_PINS, LCD_COLUMNS, LCD_ROWS } from '../language-server/arduino-ml-validator';
 import { extractDestinationAndName } from './cli-util';
 
 export function generateInoFile(app: App, filePath: string, destination: string | undefined): string {
@@ -31,7 +32,16 @@ enum STATE {`+app.states.map(s => s.name).join(', ')+`};
 
 STATE currentState = `+app.initial.ref?.name+`;`
     ,NL);
-	
+
+    const lcds = app.bricks.filter(isLCD);
+    if (lcds.length > 0) {
+        fileNode.append(`
+#include <LiquidCrystal.h>`, NL);
+        for (const lcd of lcds) {
+            fileNode.append(`LiquidCrystal `+lcd.name+`(`+LCD_BUS_PINS[lcd.bus].join(', ')+`); // bus `+lcd.bus, NL);
+        }
+    }
+
     for(const brick of app.bricks){
         if ("inputPin" in brick){
             fileNode.append(`
@@ -46,6 +56,8 @@ long `+brick.name+`LastDebounceTime = 0;
     for(const brick of app.bricks){
         if ("inputPin" in brick){
        		compileSensor(brick,fileNode);
+		}else if (isLCD(brick)){
+            compileLcd(brick,fileNode);
 		}else{
             compileActuator(brick,fileNode);
         }
@@ -69,9 +81,14 @@ long `+brick.name+`LastDebounceTime = 0;
 
     }
 
-	function compileActuator(actuator: Actuator, fileNode: CompositeGeneratorNode) {
+	function compileActuator(actuator: DigitalActuator, fileNode: CompositeGeneratorNode) {
         fileNode.append(`
 		pinMode(`+actuator.outputPin+`, OUTPUT); // `+actuator.name+` [Actuator]`)
+    }
+
+	function compileLcd(lcd: LCD, fileNode: CompositeGeneratorNode) {
+        fileNode.append(`
+		`+lcd.name+`.begin(`+LCD_COLUMNS+`, `+LCD_ROWS+`); // `+lcd.name+` [LCD]`)
     }
 
 	function compileSensor(sensor:Sensor, fileNode: CompositeGeneratorNode) {
@@ -94,8 +111,20 @@ long `+brick.name+`LastDebounceTime = 0;
 	
 
 	function compileAction(action: Action, fileNode:CompositeGeneratorNode) {
-		fileNode.append(`
+		if (isActuatorAction(action)) {
+			fileNode.append(`
 					digitalWrite(`+action.actuator.ref?.outputPin+`,`+action.value.value+`);`)
+			return;
+		}
+		// lcd.print does not wrap to the second row: write each row explicitly,
+		// padded with spaces so the previous text is erased without an lcd.clear() flicker on every loop
+		const text = action.text.padEnd(LCD_COLUMNS * LCD_ROWS);
+		for (let row = 0; row < LCD_ROWS; row++) {
+			const line = text.slice(row * LCD_COLUMNS, (row + 1) * LCD_COLUMNS);
+			fileNode.append(`
+					`+action.lcd.ref?.name+`.setCursor(0, `+row+`);
+					`+action.lcd.ref?.name+`.print(`+JSON.stringify(line)+`);`)
+		}
 	}
 
 	function collectSensors(condition: Condition, sensors: Set<Sensor>): void {

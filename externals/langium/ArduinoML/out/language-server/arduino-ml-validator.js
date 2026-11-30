@@ -1,7 +1,18 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ArduinoMlValidator = exports.registerValidationChecks = void 0;
+exports.ArduinoMlValidator = exports.registerValidationChecks = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BUS_PINS = void 0;
 const ast_1 = require("./generated/ast");
+/**
+ * Pins used by the LCD on each bus of the Electronic Bricks chassis,
+ * in LiquidCrystal(rs, rw, enable, d4, d5, d6, d7) order.
+ * BUS2 (D10-D16) is the documented LCD bus; BUS1 (D2-D8) follows the same layout.
+ */
+exports.LCD_BUS_PINS = {
+    1: [2, 3, 4, 5, 6, 7, 8],
+    2: [10, 11, 12, 13, 14, 15, 16]
+};
+exports.LCD_COLUMNS = 16;
+exports.LCD_ROWS = 2;
 /**
  * Register custom validation checks.
  */
@@ -14,7 +25,9 @@ function registerValidationChecks(services) {
             validator.checkUniqueNames,
             validator.checkPins,
             validator.checkStateMachine
-        ]
+        ],
+        LCD: validator.checkLcdBus,
+        DisplayAction: validator.checkDisplayLength
     };
     registry.register(checks, validator);
 }
@@ -54,9 +67,11 @@ class ArduinoMlValidator {
     checkPins(app, accept) {
         const usedPins = new Map();
         for (const brick of app.bricks) {
-            const pin = (0, ast_1.isActuator)(brick) ? brick.outputPin : brick.inputPin;
+            if ((0, ast_1.isLCD)(brick))
+                continue;
+            const pin = (0, ast_1.isDigitalActuator)(brick) ? brick.outputPin : brick.inputPin;
             const report = (severity, message) => {
-                if ((0, ast_1.isActuator)(brick)) {
+                if ((0, ast_1.isDigitalActuator)(brick)) {
                     accept(severity, message, { node: brick, property: 'outputPin' });
                 }
                 else {
@@ -73,6 +88,17 @@ class ArduinoMlValidator {
             else {
                 usedPins.set(pin, brick);
             }
+        }
+    }
+    checkLcdBus(lcd, accept) {
+        if (!exports.LCD_BUS_PINS[lcd.bus]) {
+            accept('error', `Bus ${lcd.bus} does not exist on the Electronic Bricks chassis (use ${Object.keys(exports.LCD_BUS_PINS).join(' or ')}).`, { node: lcd, property: 'bus' });
+        }
+    }
+    checkDisplayLength(action, accept) {
+        const max = exports.LCD_COLUMNS * exports.LCD_ROWS;
+        if (action.text.length > max) {
+            accept('error', `Text is ${action.text.length} characters long, the LCD screen (${exports.LCD_COLUMNS}x${exports.LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
         }
     }
     checkStateMachine(app, accept) {

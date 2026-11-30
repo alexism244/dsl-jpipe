@@ -1,0 +1,18 @@
+app LcdDisplay initial state off {
+	bricks
+		Actuator red_led : 9
+		Sensor button : 8
+		LCD screen : bus 2
+
+	states
+		off {
+			red_led <= LOW
+			screen <= "Hello, World!"
+			button is HIGH => on
+		}
+		on {
+			red_led <= HIGH
+			screen <= "red light := ON push to turn off"
+			button is HIGH => off
+		}
+}
