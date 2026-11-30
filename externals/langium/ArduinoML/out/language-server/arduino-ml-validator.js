@@ -2,20 +2,12 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ArduinoMlValidator = exports.registerValidationChecks = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BUS_PINS = void 0;
 const ast_1 = require("./generated/ast");
-/**
- * Pins used by the LCD on each bus of the Electronic Bricks chassis,
- * in LiquidCrystal(rs, rw, enable, d4, d5, d6, d7) order.
- * BUS2 (D10-D16) is the documented LCD bus; BUS1 (D2-D8) follows the same layout.
- */
 exports.LCD_BUS_PINS = {
     1: [2, 3, 4, 5, 6, 7, 8],
     2: [10, 11, 12, 13, 14, 15, 16]
 };
 exports.LCD_COLUMNS = 16;
 exports.LCD_ROWS = 2;
-/**
- * Register custom validation checks.
- */
 function registerValidationChecks(services) {
     const registry = services.validation.ValidationRegistry;
     const validator = services.validation.ArduinoMlValidator;
@@ -32,9 +24,6 @@ function registerValidationChecks(services) {
     registry.register(checks, validator);
 }
 exports.registerValidationChecks = registerValidationChecks;
-/**
- * Implementation of custom validations.
- */
 class ArduinoMlValidator {
     checkAppNameStartsWithCapital(app, accept) {
         if (app.name) {

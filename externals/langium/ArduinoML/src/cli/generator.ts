@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, App, Condition, AbstractCondition, DigitalActuator, isActuatorAction, isLCD, isNotCondition, isOneCondition, LCD, Sensor, State, Transition } from '../language-server/generated/ast';
+import { Action, App, AbstractCondition, DigitalActuator, isActuatorAction, isLCD, isNotCondition, isOneCondition, LCD, Sensor, State, Transition } from '../language-server/generated/ast';
 import { LCD_BUS_PINS, LCD_COLUMNS, LCD_ROWS } from '../language-server/arduino-ml-validator';
 import { extractDestinationAndName } from './cli-util';
 
@@ -127,38 +127,26 @@ long `+brick.name+`LastDebounceTime = 0;
 		}
 	}
 
-	function collectSensors(condition: Condition, sensors: Set<Sensor>): void {
-		const collectFirst = (first: AbstractCondition) => {
-			if (isOneCondition(first)) {
-				if (first.sensor.ref) sensors.add(first.sensor.ref);
-			} else if (isNotCondition(first)) {
-				collectFirst(first.condition);
-			} else {
-				collectSensors(first, sensors);
-			}
-		};
-		collectFirst(condition.first);
-		if (condition.others) {
-			collectSensors(condition.others, sensors);
+	function collectSensors(condition: AbstractCondition, sensors: Set<Sensor>): void {
+		if (isOneCondition(condition)) {
+			if (condition.sensor.ref) sensors.add(condition.sensor.ref);
+		} else if (isNotCondition(condition)) {
+			collectSensors(condition.condition, sensors);
+		} else {
+			collectSensors(condition.left, sensors);
+			collectSensors(condition.right, sensors);
 		}
 	}
 
-	function compileCondition(condition: Condition): string {
-		const compileFirst = (first: AbstractCondition): string => {
-			if (isOneCondition(first)) {
-				return `digitalRead(`+first.sensor.ref?.inputPin+`) == `+first.value.value;
-			}
-			if (isNotCondition(first)) {
-				return `!(`+compileFirst(first.condition)+`)`;
-			}
-			return `(`+compileCondition(first)+`)`;
-		};
-		const firstExpr = compileFirst(condition.first);
-		if (condition.operator && condition.others) {
-			const op = condition.operator === 'and' ? '&&' : '||';
-			return `(`+firstExpr+` `+op+` `+compileCondition(condition.others)+`)`;
+	function compileCondition(condition: AbstractCondition): string {
+		if (isOneCondition(condition)) {
+			return `digitalRead(`+condition.sensor.ref?.inputPin+`) == `+condition.value.value;
 		}
-		return firstExpr;
+		if (isNotCondition(condition)) {
+			return `!(`+compileCondition(condition.condition)+`)`;
+		}
+		const op = condition.operator === 'and' ? '&&' : '||';
+		return `(`+compileCondition(condition.left)+` `+op+` `+compileCondition(condition.right)+`)`;
 	}
 
 	function compileTransition(transition: Transition, fileNode:CompositeGeneratorNode) {

@@ -6,7 +6,7 @@
 /* eslint-disable */
 import { AstNode, AbstractAstReflection, Reference, ReferenceInfo, TypeMetaData } from 'langium';
 
-export type AbstractCondition = Condition | NotCondition | OneCondition;
+export type AbstractCondition = BinaryCondition | NotCondition | OneCondition;
 
 export const AbstractCondition = 'AbstractCondition';
 
@@ -65,18 +65,18 @@ export function isApp(item: unknown): item is App {
     return reflection.isInstance(item, App);
 }
 
-export interface Condition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
-    readonly $type: 'Condition';
-    first: AbstractCondition
-    operator?: 'and' | 'or'
-    others?: Condition
+export interface BinaryCondition extends AstNode {
+    readonly $container: BinaryCondition | NotCondition | Transition;
+    readonly $type: 'BinaryCondition';
+    left: AbstractCondition
+    operator: 'and' | 'or'
+    right: AbstractCondition
 }
 
-export const Condition = 'Condition';
+export const BinaryCondition = 'BinaryCondition';
 
-export function isCondition(item: unknown): item is Condition {
-    return reflection.isInstance(item, Condition);
+export function isBinaryCondition(item: unknown): item is BinaryCondition {
+    return reflection.isInstance(item, BinaryCondition);
 }
 
 export interface DigitalActuator extends AstNode {
@@ -119,7 +119,7 @@ export function isLCD(item: unknown): item is LCD {
 }
 
 export interface NotCondition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
+    readonly $container: BinaryCondition | NotCondition | Transition;
     readonly $type: 'NotCondition';
     condition: AbstractCondition
 }
@@ -131,7 +131,7 @@ export function isNotCondition(item: unknown): item is NotCondition {
 }
 
 export interface OneCondition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
+    readonly $container: BinaryCondition | NotCondition | Transition;
     readonly $type: 'OneCondition';
     sensor: Reference<Sensor>
     value: Signal
@@ -185,7 +185,7 @@ export function isState(item: unknown): item is State {
 export interface Transition extends AstNode {
     readonly $container: State;
     readonly $type: 'Transition';
-    condition: Condition
+    condition: AbstractCondition
     next: Reference<State>
 }
 
@@ -201,8 +201,8 @@ export interface ArduinoMlAstType {
     Actuator: Actuator
     ActuatorAction: ActuatorAction
     App: App
+    BinaryCondition: BinaryCondition
     Brick: Brick
-    Condition: Condition
     DigitalActuator: DigitalActuator
     DisplayAction: DisplayAction
     LCD: LCD
@@ -217,7 +217,7 @@ export interface ArduinoMlAstType {
 export class ArduinoMlAstReflection extends AbstractAstReflection {
 
     getAllTypes(): string[] {
-        return ['AbstractCondition', 'Action', 'Actuator', 'ActuatorAction', 'App', 'Brick', 'Condition', 'DigitalActuator', 'DisplayAction', 'LCD', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'ActuatorAction', 'App', 'BinaryCondition', 'Brick', 'DigitalActuator', 'DisplayAction', 'LCD', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
 
     protected override computeIsSubtype(subtype: string, supertype: string): boolean {
@@ -226,7 +226,7 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case DisplayAction: {
                 return this.isSubtype(Action, supertype);
             }
-            case Condition:
+            case BinaryCondition:
             case NotCondition:
             case OneCondition: {
                 return this.isSubtype(AbstractCondition, supertype);

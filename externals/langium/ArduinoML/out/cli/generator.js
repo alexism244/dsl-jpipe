@@ -116,40 +116,28 @@ function compileAction(action, fileNode) {
     }
 }
 function collectSensors(condition, sensors) {
-    const collectFirst = (first) => {
-        if ((0, ast_1.isOneCondition)(first)) {
-            if (first.sensor.ref)
-                sensors.add(first.sensor.ref);
-        }
-        else if ((0, ast_1.isNotCondition)(first)) {
-            collectFirst(first.condition);
-        }
-        else {
-            collectSensors(first, sensors);
-        }
-    };
-    collectFirst(condition.first);
-    if (condition.others) {
-        collectSensors(condition.others, sensors);
+    if ((0, ast_1.isOneCondition)(condition)) {
+        if (condition.sensor.ref)
+            sensors.add(condition.sensor.ref);
+    }
+    else if ((0, ast_1.isNotCondition)(condition)) {
+        collectSensors(condition.condition, sensors);
+    }
+    else {
+        collectSensors(condition.left, sensors);
+        collectSensors(condition.right, sensors);
     }
 }
 function compileCondition(condition) {
-    const compileFirst = (first) => {
-        var _a;
-        if ((0, ast_1.isOneCondition)(first)) {
-            return `digitalRead(` + ((_a = first.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + first.value.value;
-        }
-        if ((0, ast_1.isNotCondition)(first)) {
-            return `!(` + compileFirst(first.condition) + `)`;
-        }
-        return `(` + compileCondition(first) + `)`;
-    };
-    const firstExpr = compileFirst(condition.first);
-    if (condition.operator && condition.others) {
-        const op = condition.operator === 'and' ? '&&' : '||';
-        return `(` + firstExpr + ` ` + op + ` ` + compileCondition(condition.others) + `)`;
+    var _a;
+    if ((0, ast_1.isOneCondition)(condition)) {
+        return `digitalRead(` + ((_a = condition.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + condition.value.value;
     }
-    return firstExpr;
+    if ((0, ast_1.isNotCondition)(condition)) {
+        return `!(` + compileCondition(condition.condition) + `)`;
+    }
+    const op = condition.operator === 'and' ? '&&' : '||';
+    return `(` + compileCondition(condition.left) + ` ` + op + ` ` + compileCondition(condition.right) + `)`;
 }
 function compileTransition(transition, fileNode) {
     var _a;

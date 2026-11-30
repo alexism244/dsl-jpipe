@@ -29,7 +29,7 @@ long button2LastDebounceTime = 0;
 					digitalWrite(12,LOW);
 		 			button1BounceGuard = millis() - button1LastDebounceTime > debounce;
 		 			button2BounceGuard = millis() - button2LastDebounceTime > debounce;
-					if( (!(((!(!((digitalRead(10) == LOW))) && digitalRead(11) == HIGH)))) && button1BounceGuard && button2BounceGuard) {
+					if( (!((!(!(digitalRead(10) == LOW)) && digitalRead(11) == HIGH))) && button1BounceGuard && button2BounceGuard) {
 						button1LastDebounceTime = millis();
 						button2LastDebounceTime = millis();
 						currentState = on;
@@ -40,7 +40,7 @@ long button2LastDebounceTime = 0;
 					digitalWrite(12,HIGH);
 		 			button1BounceGuard = millis() - button1LastDebounceTime > debounce;
 		 			button2BounceGuard = millis() - button2LastDebounceTime > debounce;
-					if( (((digitalRead(10) == LOW) || (digitalRead(11) == LOW))) && button1BounceGuard && button2BounceGuard) {
+					if( ((digitalRead(10) == LOW || digitalRead(11) == LOW)) && button1BounceGuard && button2BounceGuard) {
 						button1LastDebounceTime = millis();
 						button2LastDebounceTime = millis();
 						currentState = off;

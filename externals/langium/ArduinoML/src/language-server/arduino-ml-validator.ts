@@ -2,11 +2,6 @@ import { ValidationAcceptor, ValidationChecks } from 'langium';
 import { App, ArduinoMlAstType, Brick, DisplayAction, isDigitalActuator, isLCD, LCD, State } from './generated/ast';
 import type { ArduinoMlServices } from './arduino-ml-module';
 
-/**
- * Pins used by the LCD on each bus of the Electronic Bricks chassis,
- * in LiquidCrystal(rs, rw, enable, d4, d5, d6, d7) order.
- * BUS2 (D10-D16) is the documented LCD bus; BUS1 (D2-D8) follows the same layout.
- */
 export const LCD_BUS_PINS: Record<number, number[]> = {
     1: [2, 3, 4, 5, 6, 7, 8],
     2: [10, 11, 12, 13, 14, 15, 16]
@@ -15,9 +10,6 @@ export const LCD_BUS_PINS: Record<number, number[]> = {
 export const LCD_COLUMNS = 16;
 export const LCD_ROWS = 2;
 
-/**
- * Register custom validation checks.
- */
 export function registerValidationChecks(services: ArduinoMlServices) {
     const registry = services.validation.ValidationRegistry;
     const validator = services.validation.ArduinoMlValidator;
@@ -34,9 +26,6 @@ export function registerValidationChecks(services: ArduinoMlServices) {
     registry.register(checks, validator);
 }
 
-/**
- * Implementation of custom validations.
- */
 export class ArduinoMlValidator {
 
     checkAppNameStartsWithCapital(app: App, accept: ValidationAcceptor): void {
