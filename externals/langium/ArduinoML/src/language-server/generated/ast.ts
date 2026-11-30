@@ -6,6 +6,14 @@
 /* eslint-disable */
 import { AstNode, AbstractAstReflection, Reference, ReferenceInfo, TypeMetaData } from 'langium';
 
+export type AbstractCondition = Condition | NotCondition | OneCondition;
+
+export const AbstractCondition = 'AbstractCondition';
+
+export function isAbstractCondition(item: unknown): item is AbstractCondition {
+    return reflection.isInstance(item, AbstractCondition);
+}
+
 export type Brick = Actuator | Sensor;
 
 export const Brick = 'Brick';
@@ -54,6 +62,45 @@ export function isApp(item: unknown): item is App {
     return reflection.isInstance(item, App);
 }
 
+export interface Condition extends AstNode {
+    readonly $container: Condition | NotCondition | Transition;
+    readonly $type: 'Condition';
+    first: AbstractCondition
+    operator?: 'and' | 'or'
+    others?: Condition
+}
+
+export const Condition = 'Condition';
+
+export function isCondition(item: unknown): item is Condition {
+    return reflection.isInstance(item, Condition);
+}
+
+export interface NotCondition extends AstNode {
+    readonly $container: Condition | NotCondition | Transition;
+    readonly $type: 'NotCondition';
+    condition: AbstractCondition
+}
+
+export const NotCondition = 'NotCondition';
+
+export function isNotCondition(item: unknown): item is NotCondition {
+    return reflection.isInstance(item, NotCondition);
+}
+
+export interface OneCondition extends AstNode {
+    readonly $container: Condition | NotCondition | Transition;
+    readonly $type: 'OneCondition';
+    sensor: Reference<Sensor>
+    value: Signal
+}
+
+export const OneCondition = 'OneCondition';
+
+export function isOneCondition(item: unknown): item is OneCondition {
+    return reflection.isInstance(item, OneCondition);
+}
+
 export interface Sensor extends AstNode {
     readonly $container: App;
     readonly $type: 'Sensor';
@@ -68,7 +115,7 @@ export function isSensor(item: unknown): item is Sensor {
 }
 
 export interface Signal extends AstNode {
-    readonly $container: Action | Transition;
+    readonly $container: Action | OneCondition;
     readonly $type: 'Signal';
     value: string
 }
@@ -96,9 +143,8 @@ export function isState(item: unknown): item is State {
 export interface Transition extends AstNode {
     readonly $container: State;
     readonly $type: 'Transition';
+    condition: Condition
     next: Reference<State>
-    sensor: Reference<Sensor>
-    value: Signal
 }
 
 export const Transition = 'Transition';
@@ -108,10 +154,14 @@ export function isTransition(item: unknown): item is Transition {
 }
 
 export interface ArduinoMlAstType {
+    AbstractCondition: AbstractCondition
     Action: Action
     Actuator: Actuator
     App: App
     Brick: Brick
+    Condition: Condition
+    NotCondition: NotCondition
+    OneCondition: OneCondition
     Sensor: Sensor
     Signal: Signal
     State: State
@@ -121,7 +171,7 @@ export interface ArduinoMlAstType {
 export class ArduinoMlAstReflection extends AbstractAstReflection {
 
     getAllTypes(): string[] {
-        return ['Action', 'Actuator', 'App', 'Brick', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'App', 'Brick', 'Condition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
 
     protected override computeIsSubtype(subtype: string, supertype: string): boolean {
@@ -129,6 +179,11 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case Actuator:
             case Sensor: {
                 return this.isSubtype(Brick, supertype);
+            }
+            case Condition:
+            case NotCondition:
+            case OneCondition: {
+                return this.isSubtype(AbstractCondition, supertype);
             }
             default: {
                 return false;
@@ -146,7 +201,7 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case 'Transition:next': {
                 return State;
             }
-            case 'Transition:sensor': {
+            case 'OneCondition:sensor': {
                 return Sensor;
             }
             default: {

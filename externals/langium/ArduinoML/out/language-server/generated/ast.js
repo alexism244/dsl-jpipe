@@ -4,9 +4,14 @@
  * DO NOT EDIT MANUALLY!
  ******************************************************************************/
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reflection = exports.ArduinoMlAstReflection = exports.isTransition = exports.Transition = exports.isState = exports.State = exports.isSignal = exports.Signal = exports.isSensor = exports.Sensor = exports.isApp = exports.App = exports.isActuator = exports.Actuator = exports.isAction = exports.Action = exports.isBrick = exports.Brick = void 0;
+exports.reflection = exports.ArduinoMlAstReflection = exports.isTransition = exports.Transition = exports.isState = exports.State = exports.isSignal = exports.Signal = exports.isSensor = exports.Sensor = exports.isOneCondition = exports.OneCondition = exports.isNotCondition = exports.NotCondition = exports.isCondition = exports.Condition = exports.isApp = exports.App = exports.isActuator = exports.Actuator = exports.isAction = exports.Action = exports.isBrick = exports.Brick = exports.isAbstractCondition = exports.AbstractCondition = void 0;
 /* eslint-disable */
 const langium_1 = require("langium");
+exports.AbstractCondition = 'AbstractCondition';
+function isAbstractCondition(item) {
+    return exports.reflection.isInstance(item, exports.AbstractCondition);
+}
+exports.isAbstractCondition = isAbstractCondition;
 exports.Brick = 'Brick';
 function isBrick(item) {
     return exports.reflection.isInstance(item, exports.Brick);
@@ -27,6 +32,21 @@ function isApp(item) {
     return exports.reflection.isInstance(item, exports.App);
 }
 exports.isApp = isApp;
+exports.Condition = 'Condition';
+function isCondition(item) {
+    return exports.reflection.isInstance(item, exports.Condition);
+}
+exports.isCondition = isCondition;
+exports.NotCondition = 'NotCondition';
+function isNotCondition(item) {
+    return exports.reflection.isInstance(item, exports.NotCondition);
+}
+exports.isNotCondition = isNotCondition;
+exports.OneCondition = 'OneCondition';
+function isOneCondition(item) {
+    return exports.reflection.isInstance(item, exports.OneCondition);
+}
+exports.isOneCondition = isOneCondition;
 exports.Sensor = 'Sensor';
 function isSensor(item) {
     return exports.reflection.isInstance(item, exports.Sensor);
@@ -49,13 +69,18 @@ function isTransition(item) {
 exports.isTransition = isTransition;
 class ArduinoMlAstReflection extends langium_1.AbstractAstReflection {
     getAllTypes() {
-        return ['Action', 'Actuator', 'App', 'Brick', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'App', 'Brick', 'Condition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
     computeIsSubtype(subtype, supertype) {
         switch (subtype) {
             case exports.Actuator:
             case exports.Sensor: {
                 return this.isSubtype(exports.Brick, supertype);
+            }
+            case exports.Condition:
+            case exports.NotCondition:
+            case exports.OneCondition: {
+                return this.isSubtype(exports.AbstractCondition, supertype);
             }
             default: {
                 return false;
@@ -72,7 +97,7 @@ class ArduinoMlAstReflection extends langium_1.AbstractAstReflection {
             case 'Transition:next': {
                 return exports.State;
             }
-            case 'Transition:sensor': {
+            case 'OneCondition:sensor': {
                 return exports.Sensor;
             }
             default: {

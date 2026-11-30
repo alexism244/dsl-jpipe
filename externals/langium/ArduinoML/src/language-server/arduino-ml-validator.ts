@@ -1,5 +1,5 @@
 import { ValidationAcceptor, ValidationChecks } from 'langium';
-import { ArduinoMlAstType, App } from './generated/ast';
+import { App, ArduinoMlAstType, Brick, isActuator, State } from './generated/ast';
 import type { ArduinoMlServices } from './arduino-ml-module';
 
 /**
@@ -9,7 +9,12 @@ export function registerValidationChecks(services: ArduinoMlServices) {
     const registry = services.validation.ValidationRegistry;
     const validator = services.validation.ArduinoMlValidator;
     const checks: ValidationChecks<ArduinoMlAstType> = {
-        App: validator.checkNothing
+        App: [
+            validator.checkAppNameStartsWithCapital,
+            validator.checkUniqueNames,
+            validator.checkPins,
+            validator.checkStateMachine
+        ]
     };
     registry.register(checks, validator);
 }
@@ -19,11 +24,80 @@ export function registerValidationChecks(services: ArduinoMlServices) {
  */
 export class ArduinoMlValidator {
 
-    checkNothing(app: App, accept: ValidationAcceptor): void {
+    checkAppNameStartsWithCapital(app: App, accept: ValidationAcceptor): void {
         if (app.name) {
             const firstChar = app.name.substring(0, 1);
             if (firstChar.toUpperCase() !== firstChar) {
                 accept('warning', 'App name should start with a capital.', { node: app, property: 'name' });
+            }
+        }
+    }
+
+    checkUniqueNames(app: App, accept: ValidationAcceptor): void {
+        const brickNames = new Set<string>();
+        for (const brick of app.bricks) {
+            if (brickNames.has(brick.name)) {
+                accept('error', `Duplicate brick name '${brick.name}'.`, { node: brick, property: 'name' });
+            } else {
+                brickNames.add(brick.name);
+            }
+        }
+
+        const stateNames = new Set<string>();
+        for (const state of app.states) {
+            if (stateNames.has(state.name)) {
+                accept('error', `Duplicate state name '${state.name}'.`, { node: state, property: 'name' });
+            } else {
+                stateNames.add(state.name);
+            }
+        }
+    }
+
+    checkPins(app: App, accept: ValidationAcceptor): void {
+        const usedPins = new Map<number, Brick>();
+        for (const brick of app.bricks) {
+            const pin = isActuator(brick) ? brick.outputPin : brick.inputPin;
+            const report = (severity: 'error' | 'warning', message: string) => {
+                if (isActuator(brick)) {
+                    accept(severity, message, { node: brick, property: 'outputPin' });
+                } else {
+                    accept(severity, message, { node: brick, property: 'inputPin' });
+                }
+            };
+
+            if (pin < 8 || pin > 12) {
+                report('error', `Pin ${pin} is invalid on the Electronic Bricks shield (digital pins must be between 8 and 12).`);
+            }
+
+            const existing = usedPins.get(pin);
+            if (existing) {
+                report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+            } else {
+                usedPins.set(pin, brick);
+            }
+        }
+    }
+
+    checkStateMachine(app: App, accept: ValidationAcceptor): void {
+        const initial = app.initial.ref;
+        if (initial) {
+            const reachable = new Set<State>();
+            let current: State | undefined = initial;
+            while (current && !reachable.has(current)) {
+                reachable.add(current);
+                current = current.transition?.next?.ref;
+            }
+
+            for (const state of app.states) {
+                if (!reachable.has(state)) {
+                    accept('warning', `State '${state.name}' is unreachable from initial state '${initial.name}'.`, { node: state, property: 'name' });
+                }
+            }
+        }
+
+        for (const state of app.states) {
+            if (state.transition?.next?.ref === state) {
+                accept('warning', `State '${state.name}' transitions to itself and can never be left.`, { node: state.transition, property: 'next' });
             }
         }
     }
