@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { CompositeGeneratorNode, NL, toString } from 'langium';
 import path from 'path';
-import { Action, Actuator, App, Condition, FirstCondition, isNotCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
+import { Action, Actuator, App, Condition, AbstractCondition, isNotCondition, isOneCondition, Sensor, State, Transition } from '../language-server/generated/ast';
 import { extractDestinationAndName } from './cli-util';
 
 export function generateInoFile(app: App, filePath: string, destination: string | undefined): string {
@@ -99,7 +99,7 @@ long `+brick.name+`LastDebounceTime = 0;
 	}
 
 	function collectSensors(condition: Condition, sensors: Set<Sensor>): void {
-		const collectFirst = (first: FirstCondition) => {
+		const collectFirst = (first: AbstractCondition) => {
 			if (isOneCondition(first)) {
 				if (first.sensor.ref) sensors.add(first.sensor.ref);
 			} else if (isNotCondition(first)) {
@@ -115,7 +115,7 @@ long `+brick.name+`LastDebounceTime = 0;
 	}
 
 	function compileCondition(condition: Condition): string {
-		const compileFirst = (first: FirstCondition): string => {
+		const compileFirst = (first: AbstractCondition): string => {
 			if (isOneCondition(first)) {
 				return `digitalRead(`+first.sensor.ref?.inputPin+`) == `+first.value.value;
 			}

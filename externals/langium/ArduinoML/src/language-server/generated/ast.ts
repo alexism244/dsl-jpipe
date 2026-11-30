@@ -6,20 +6,20 @@
 /* eslint-disable */
 import { AstNode, AbstractAstReflection, Reference, ReferenceInfo, TypeMetaData } from 'langium';
 
+export type AbstractCondition = Condition | NotCondition | OneCondition;
+
+export const AbstractCondition = 'AbstractCondition';
+
+export function isAbstractCondition(item: unknown): item is AbstractCondition {
+    return reflection.isInstance(item, AbstractCondition);
+}
+
 export type Brick = Actuator | Sensor;
 
 export const Brick = 'Brick';
 
 export function isBrick(item: unknown): item is Brick {
     return reflection.isInstance(item, Brick);
-}
-
-export type FirstCondition = Condition | NotCondition | OneCondition;
-
-export const FirstCondition = 'FirstCondition';
-
-export function isFirstCondition(item: unknown): item is FirstCondition {
-    return reflection.isInstance(item, FirstCondition);
 }
 
 export interface Action extends AstNode {
@@ -65,7 +65,7 @@ export function isApp(item: unknown): item is App {
 export interface Condition extends AstNode {
     readonly $container: Condition | NotCondition | Transition;
     readonly $type: 'Condition';
-    first: FirstCondition
+    first: AbstractCondition
     operator?: 'and' | 'or'
     others?: Condition
 }
@@ -79,7 +79,7 @@ export function isCondition(item: unknown): item is Condition {
 export interface NotCondition extends AstNode {
     readonly $container: Condition | NotCondition | Transition;
     readonly $type: 'NotCondition';
-    condition: FirstCondition
+    condition: AbstractCondition
 }
 
 export const NotCondition = 'NotCondition';
@@ -154,12 +154,12 @@ export function isTransition(item: unknown): item is Transition {
 }
 
 export interface ArduinoMlAstType {
+    AbstractCondition: AbstractCondition
     Action: Action
     Actuator: Actuator
     App: App
     Brick: Brick
     Condition: Condition
-    FirstCondition: FirstCondition
     NotCondition: NotCondition
     OneCondition: OneCondition
     Sensor: Sensor
@@ -171,7 +171,7 @@ export interface ArduinoMlAstType {
 export class ArduinoMlAstReflection extends AbstractAstReflection {
 
     getAllTypes(): string[] {
-        return ['Action', 'Actuator', 'App', 'Brick', 'Condition', 'FirstCondition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'App', 'Brick', 'Condition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
 
     protected override computeIsSubtype(subtype: string, supertype: string): boolean {
@@ -183,7 +183,7 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
             case Condition:
             case NotCondition:
             case OneCondition: {
-                return this.isSubtype(FirstCondition, supertype);
+                return this.isSubtype(AbstractCondition, supertype);
             }
             default: {
                 return false;

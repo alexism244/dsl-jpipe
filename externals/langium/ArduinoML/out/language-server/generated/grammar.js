@@ -510,7 +510,7 @@ const ArduinoMlGrammar = () => loadedArduinoMlGrammar !== null && loadedArduinoM
     },
     {
       "$type": "ParserRule",
-      "name": "FirstCondition",
+      "name": "AbstractCondition",
       "definition": {
         "$type": "Alternatives",
         "elements": [

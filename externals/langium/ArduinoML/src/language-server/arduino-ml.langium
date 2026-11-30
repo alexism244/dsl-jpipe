@@ -37,13 +37,13 @@ Transition :
 	condition=Condition '=>' next=[State:ID];
 
 Condition :
-	first=FirstCondition (operator=('and' | 'or') others=Condition)?;
+	first=AbstractCondition (operator=('and' | 'or') others=Condition)?;
 
-FirstCondition :
+AbstractCondition :
 	OneCondition | NotCondition | '(' Condition ')';
 
 NotCondition :
-	'not' condition=FirstCondition;
+	'not' condition=AbstractCondition;
 
 OneCondition :
 	sensor=[Sensor:ID] 'is' value=Signal;

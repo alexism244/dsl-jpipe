@@ -509,7 +509,7 @@ export const ArduinoMlGrammar = (): Grammar => loadedArduinoMlGrammar ?? (loaded
     },
     {
       "$type": "ParserRule",
-      "name": "FirstCondition",
+      "name": "AbstractCondition",
       "definition": {
         "$type": "Alternatives",
         "elements": [
