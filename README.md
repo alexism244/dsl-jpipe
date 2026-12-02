@@ -29,21 +29,12 @@ docker build -f docker/Dockerfile -t arduinoml-builder .
 docker run --rm -v "$PWD/ino-output:/host-out" arduinoml-builder
 ```
 
-or, as a one-liner wrapper:
-
-```bash
-./docker/build-ino.sh [output-folder]   # default: ./ino-output
-```
-
 The mounted folder receives one `.ino` per Groovy DSL script:
 
 ```
 ino-output/
   FirstExample.ino, 1SimpleAlarm.ino, …, 9LcdStatus.ino, Switch.ino, …
 ```
-
-plus a `<name>.stderr.txt` next to each file holding validation warnings/errors
-(the sketch is generated anyway).
 
 _Note: no host JDK/Maven is required — the image ships both — and no Langium
 toolchain is needed for this path._

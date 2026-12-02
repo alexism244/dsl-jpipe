@@ -39,7 +39,8 @@ class ModelValidator {
                         System.err.println("${d.severity} ${d.message}")
                 }
                 if (errors > 0)
-                        System.err.println("\n(${errors} error(s) detected: the sketch will be generated anyway; please fix these problems)")
+                        throw new IllegalStateException(
+                                "${errors} error(s) detected: generation aborted; please fix these problems")
         }
 
         /* ----------------------------------------------------------------
