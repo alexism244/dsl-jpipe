@@ -24,21 +24,19 @@ function generateInoFile(app, filePath, destination) {
 exports.generateInoFile = generateInoFile;
 function compile(app, fileNode) {
     var _a;
+    const lcds = app.bricks.filter(ast_1.isLCD);
     fileNode.append(`
 //Wiring code generated from an ArduinoML model
 // Application name: ` + app.name + `
-
+` + (lcds.length > 0 ? `
+#include <LiquidCrystal.h>
+` : ``) + `
 long debounce = 200;
 enum STATE {` + app.states.map(s => s.name).join(', ') + `};
 
 STATE currentState = ` + ((_a = app.initial.ref) === null || _a === void 0 ? void 0 : _a.name) + `;`, langium_1.NL);
-    const lcds = app.bricks.filter(ast_1.isLCD);
-    if (lcds.length > 0) {
-        fileNode.append(`
-#include <LiquidCrystal.h>`, langium_1.NL);
-        for (const lcd of lcds) {
-            fileNode.append(`LiquidCrystal ` + lcd.name + `(` + arduino_ml_validator_1.LCD_BUS_PINS[lcd.bus].join(', ') + `); // bus ` + lcd.bus, langium_1.NL);
-        }
+    for (const lcd of lcds) {
+        fileNode.append(`LiquidCrystal ` + lcd.name + `(` + arduino_ml_validator_1.LCD_BUS_PINS[lcd.bus].join(', ') + `); // bus ` + lcd.bus, langium_1.NL);
     }
     for (const brick of app.bricks) {
         if ("inputPin" in brick) {

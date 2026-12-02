@@ -22,24 +22,22 @@ export function generateInoFile(app: App, filePath: string, destination: string 
 
 
 function compile(app:App, fileNode:CompositeGeneratorNode){
+    const lcds = app.bricks.filter(isLCD);
     fileNode.append(
 	`
 //Wiring code generated from an ArduinoML model
 // Application name: `+app.name+`
-
+`+(lcds.length > 0 ? `
+#include <LiquidCrystal.h>
+` : ``)+`
 long debounce = 200;
 enum STATE {`+app.states.map(s => s.name).join(', ')+`};
 
 STATE currentState = `+app.initial.ref?.name+`;`
     ,NL);
 
-    const lcds = app.bricks.filter(isLCD);
-    if (lcds.length > 0) {
-        fileNode.append(`
-#include <LiquidCrystal.h>`, NL);
-        for (const lcd of lcds) {
-            fileNode.append(`LiquidCrystal `+lcd.name+`(`+LCD_BUS_PINS[lcd.bus].join(', ')+`); // bus `+lcd.bus, NL);
-        }
+    for (const lcd of lcds) {
+        fileNode.append(`LiquidCrystal `+lcd.name+`(`+LCD_BUS_PINS[lcd.bus].join(', ')+`); // bus `+lcd.bus, NL);
     }
 
     for(const brick of app.bricks){

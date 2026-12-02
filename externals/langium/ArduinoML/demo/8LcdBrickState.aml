@@ -1,8 +1,8 @@
 app LcdBrickState initial state off {
 	bricks
-		Sensor button : 8
-		Actuator red_led : 9
-		LCD screen : bus 2
+		Sensor button : 10
+		Actuator red_led : 11
+		LCD screen : bus 1
 
 	states
 		off {

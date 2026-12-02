@@ -1,10 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ArduinoMlValidator = exports.registerValidationChecks = exports.BRICK_STATE_WIDTH = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BUS_PINS = void 0;
+exports.ArduinoMlValidator = exports.registerValidationChecks = exports.BRICK_STATE_WIDTH = exports.LCD_ROWS = exports.LCD_COLUMNS = exports.LCD_BLOCKED_DIGITAL_PINS = exports.LCD_BUS_PINS = void 0;
 const ast_1 = require("./generated/ast");
 exports.LCD_BUS_PINS = {
     1: [2, 3, 4, 5, 6, 7, 8],
     2: [10, 11, 12, 13, 14, 15, 16]
+};
+exports.LCD_BLOCKED_DIGITAL_PINS = {
+    1: [8, 9],
+    2: [10, 11, 12]
 };
 exports.LCD_COLUMNS = 16;
 exports.LCD_ROWS = 2;
@@ -59,7 +63,25 @@ class ArduinoMlValidator {
         }
     }
     checkPins(app, accept) {
+        var _a;
         const usedPins = new Map();
+        const usedBuses = new Map();
+        for (const brick of app.bricks) {
+            if (!(0, ast_1.isLCD)(brick))
+                continue;
+            const existingLcd = usedBuses.get(brick.bus);
+            if (existingLcd) {
+                accept('error', `Bus ${brick.bus} is already used by LCD '${existingLcd.name}'.`, { node: brick, property: 'bus' });
+            }
+            else {
+                usedBuses.set(brick.bus, brick);
+            }
+            for (const blockedPin of (_a = exports.LCD_BLOCKED_DIGITAL_PINS[brick.bus]) !== null && _a !== void 0 ? _a : []) {
+                if (!usedPins.has(blockedPin)) {
+                    usedPins.set(blockedPin, brick);
+                }
+            }
+        }
         for (const brick of app.bricks) {
             if ((0, ast_1.isLCD)(brick))
                 continue;
@@ -77,7 +99,12 @@ class ArduinoMlValidator {
             }
             const existing = usedPins.get(pin);
             if (existing) {
-                report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                if ((0, ast_1.isLCD)(existing)) {
+                    report('error', `Pin ${pin} is reserved by LCD '${existing.name}' on bus ${existing.bus}.`);
+                }
+                else {
+                    report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                }
             }
             else {
                 usedPins.set(pin, brick);

@@ -7,6 +7,11 @@ export const LCD_BUS_PINS: Record<number, number[]> = {
     2: [10, 11, 12, 13, 14, 15, 16]
 };
 
+export const LCD_BLOCKED_DIGITAL_PINS: Record<number, number[]> = {
+    1: [8, 9],
+    2: [10, 11, 12]
+};
+
 export const LCD_COLUMNS = 16;
 export const LCD_ROWS = 2;
 /** Width of a displayed brick state: 'ON' or 'OFF'. */
@@ -64,6 +69,23 @@ export class ArduinoMlValidator {
 
     checkPins(app: App, accept: ValidationAcceptor): void {
         const usedPins = new Map<number, Brick>();
+        const usedBuses = new Map<number, LCD>();
+
+        for (const brick of app.bricks) {
+            if (!isLCD(brick)) continue;
+            const existingLcd = usedBuses.get(brick.bus);
+            if (existingLcd) {
+                accept('error', `Bus ${brick.bus} is already used by LCD '${existingLcd.name}'.`, { node: brick, property: 'bus' });
+            } else {
+                usedBuses.set(brick.bus, brick);
+            }
+            for (const blockedPin of LCD_BLOCKED_DIGITAL_PINS[brick.bus] ?? []) {
+                if (!usedPins.has(blockedPin)) {
+                    usedPins.set(blockedPin, brick);
+                }
+            }
+        }
+
         for (const brick of app.bricks) {
             if (isLCD(brick)) continue;
             const pin = isDigitalActuator(brick) ? brick.outputPin : brick.inputPin;
@@ -81,7 +103,11 @@ export class ArduinoMlValidator {
 
             const existing = usedPins.get(pin);
             if (existing) {
-                report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                if (isLCD(existing)) {
+                    report('error', `Pin ${pin} is reserved by LCD '${existing.name}' on bus ${existing.bus}.`);
+                } else {
+                    report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                }
             } else {
                 usedPins.set(pin, brick);
             }
