@@ -18,6 +18,36 @@ For example, let’s consider the following scenario: _“As a user, considering
 
 ![](https://raw.githubusercontent.com/mosser/ArduinoML-kernel/master/docs/platform_small.png)
 
+## Build & generate every `.ino` with Docker
+
+A single image pins the full toolchain (JDK 8 + Maven 3.9.9) — everything is
+built at image-build time, so at runtime there is no download and no host
+dependency:
+
+```bash
+docker build -f docker/Dockerfile -t arduinoml-builder .
+docker run --rm -v "$PWD/ino-output:/host-out" arduinoml-builder
+```
+
+or, as a one-liner wrapper:
+
+```bash
+./docker/build-ino.sh [output-folder]   # default: ./ino-output
+```
+
+The mounted folder receives one `.ino` per Groovy DSL script:
+
+```
+ino-output/
+  FirstExample.ino, 1SimpleAlarm.ino, …, 9LcdStatus.ino, Switch.ino, …
+```
+
+plus a `<name>.stderr.txt` next to each file holding validation warnings/errors
+(the sketch is generated anyway).
+
+_Note: no host JDK/Maven is required — the image ships both — and no Langium
+toolchain is needed for this path._
+
 ## Repository Organization
 
   * `docs` contains the documentation that exists on ArduinoML (basically a description of the kernel)
