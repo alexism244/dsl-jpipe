@@ -15,9 +15,14 @@ entry App:
 Brick :
 	(Actuator | Sensor);
 
-Actuator:
-	{infer Actuator}
+Actuator :
+	DigitalActuator | LCD;
+
+DigitalActuator :
 	'Actuator' name=ID ':' outputPin=INT;
+
+LCD :
+	'LCD' name=ID ':' 'bus' bus=INT;
 
 Sensor :
 	{infer Sensor}
@@ -31,16 +36,22 @@ State :
 	'}';
 
 Action :
-	actuator=[Actuator:ID] '<=' value=Signal;
+	ActuatorAction | DisplayAction;
+
+ActuatorAction :
+	actuator=[DigitalActuator:ID] '<=' value=Signal;
+
+DisplayAction :
+	lcd=[LCD:ID] '<=' text=STRING ('+' brick=[Brick:ID])?;
 
 Transition :
-	condition=Condition '=>' next=[State:ID];
-
-Condition :
-	first=AbstractCondition (operator=('and' | 'or') others=Condition)?;
+	condition=AbstractCondition '=>' next=[State:ID];
 
 AbstractCondition :
-	OneCondition | NotCondition | '(' Condition ')';
+	OneCondition | NotCondition | BinaryCondition ;
+
+BinaryCondition :
+	'(' left=AbstractCondition operator=('and' | 'or') right=AbstractCondition ')';
 
 NotCondition :
 	'not' condition=AbstractCondition;

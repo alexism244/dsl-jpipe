@@ -6,12 +6,28 @@
 /* eslint-disable */
 import { AstNode, AbstractAstReflection, Reference, ReferenceInfo, TypeMetaData } from 'langium';
 
-export type AbstractCondition = Condition | NotCondition | OneCondition;
+export type AbstractCondition = BinaryCondition | NotCondition | OneCondition;
 
 export const AbstractCondition = 'AbstractCondition';
 
 export function isAbstractCondition(item: unknown): item is AbstractCondition {
     return reflection.isInstance(item, AbstractCondition);
+}
+
+export type Action = ActuatorAction | DisplayAction;
+
+export const Action = 'Action';
+
+export function isAction(item: unknown): item is Action {
+    return reflection.isInstance(item, Action);
+}
+
+export type Actuator = DigitalActuator | LCD;
+
+export const Actuator = 'Actuator';
+
+export function isActuator(item: unknown): item is Actuator {
+    return reflection.isInstance(item, Actuator);
 }
 
 export type Brick = Actuator | Sensor;
@@ -22,30 +38,17 @@ export function isBrick(item: unknown): item is Brick {
     return reflection.isInstance(item, Brick);
 }
 
-export interface Action extends AstNode {
+export interface ActuatorAction extends AstNode {
     readonly $container: State;
-    readonly $type: 'Action';
-    actuator: Reference<Actuator>
+    readonly $type: 'ActuatorAction';
+    actuator: Reference<DigitalActuator>
     value: Signal
 }
 
-export const Action = 'Action';
+export const ActuatorAction = 'ActuatorAction';
 
-export function isAction(item: unknown): item is Action {
-    return reflection.isInstance(item, Action);
-}
-
-export interface Actuator extends AstNode {
-    readonly $container: App;
-    readonly $type: 'Actuator';
-    name: string
-    outputPin: number
-}
-
-export const Actuator = 'Actuator';
-
-export function isActuator(item: unknown): item is Actuator {
-    return reflection.isInstance(item, Actuator);
+export function isActuatorAction(item: unknown): item is ActuatorAction {
+    return reflection.isInstance(item, ActuatorAction);
 }
 
 export interface App extends AstNode {
@@ -62,22 +65,62 @@ export function isApp(item: unknown): item is App {
     return reflection.isInstance(item, App);
 }
 
-export interface Condition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
-    readonly $type: 'Condition';
-    first: AbstractCondition
-    operator?: 'and' | 'or'
-    others?: Condition
+export interface BinaryCondition extends AstNode {
+    readonly $container: BinaryCondition | NotCondition | Transition;
+    readonly $type: 'BinaryCondition';
+    left: AbstractCondition
+    operator: 'and' | 'or'
+    right: AbstractCondition
 }
 
-export const Condition = 'Condition';
+export const BinaryCondition = 'BinaryCondition';
 
-export function isCondition(item: unknown): item is Condition {
-    return reflection.isInstance(item, Condition);
+export function isBinaryCondition(item: unknown): item is BinaryCondition {
+    return reflection.isInstance(item, BinaryCondition);
+}
+
+export interface DigitalActuator extends AstNode {
+    readonly $container: App;
+    readonly $type: 'DigitalActuator';
+    name: string
+    outputPin: number
+}
+
+export const DigitalActuator = 'DigitalActuator';
+
+export function isDigitalActuator(item: unknown): item is DigitalActuator {
+    return reflection.isInstance(item, DigitalActuator);
+}
+
+export interface DisplayAction extends AstNode {
+    readonly $container: State;
+    readonly $type: 'DisplayAction';
+    brick?: Reference<Brick>
+    lcd: Reference<LCD>
+    text: string
+}
+
+export const DisplayAction = 'DisplayAction';
+
+export function isDisplayAction(item: unknown): item is DisplayAction {
+    return reflection.isInstance(item, DisplayAction);
+}
+
+export interface LCD extends AstNode {
+    readonly $container: App;
+    readonly $type: 'LCD';
+    bus: number
+    name: string
+}
+
+export const LCD = 'LCD';
+
+export function isLCD(item: unknown): item is LCD {
+    return reflection.isInstance(item, LCD);
 }
 
 export interface NotCondition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
+    readonly $container: BinaryCondition | NotCondition | Transition;
     readonly $type: 'NotCondition';
     condition: AbstractCondition
 }
@@ -89,7 +132,7 @@ export function isNotCondition(item: unknown): item is NotCondition {
 }
 
 export interface OneCondition extends AstNode {
-    readonly $container: Condition | NotCondition | Transition;
+    readonly $container: BinaryCondition | NotCondition | Transition;
     readonly $type: 'OneCondition';
     sensor: Reference<Sensor>
     value: Signal
@@ -115,7 +158,7 @@ export function isSensor(item: unknown): item is Sensor {
 }
 
 export interface Signal extends AstNode {
-    readonly $container: Action | OneCondition;
+    readonly $container: ActuatorAction | OneCondition;
     readonly $type: 'Signal';
     value: string
 }
@@ -143,7 +186,7 @@ export function isState(item: unknown): item is State {
 export interface Transition extends AstNode {
     readonly $container: State;
     readonly $type: 'Transition';
-    condition: Condition
+    condition: AbstractCondition
     next: Reference<State>
 }
 
@@ -157,9 +200,13 @@ export interface ArduinoMlAstType {
     AbstractCondition: AbstractCondition
     Action: Action
     Actuator: Actuator
+    ActuatorAction: ActuatorAction
     App: App
+    BinaryCondition: BinaryCondition
     Brick: Brick
-    Condition: Condition
+    DigitalActuator: DigitalActuator
+    DisplayAction: DisplayAction
+    LCD: LCD
     NotCondition: NotCondition
     OneCondition: OneCondition
     Sensor: Sensor
@@ -171,19 +218,27 @@ export interface ArduinoMlAstType {
 export class ArduinoMlAstReflection extends AbstractAstReflection {
 
     getAllTypes(): string[] {
-        return ['AbstractCondition', 'Action', 'Actuator', 'App', 'Brick', 'Condition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'ActuatorAction', 'App', 'BinaryCondition', 'Brick', 'DigitalActuator', 'DisplayAction', 'LCD', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
 
     protected override computeIsSubtype(subtype: string, supertype: string): boolean {
         switch (subtype) {
-            case Actuator:
-            case Sensor: {
-                return this.isSubtype(Brick, supertype);
+            case ActuatorAction:
+            case DisplayAction: {
+                return this.isSubtype(Action, supertype);
             }
-            case Condition:
+            case BinaryCondition:
             case NotCondition:
             case OneCondition: {
                 return this.isSubtype(AbstractCondition, supertype);
+            }
+            case DigitalActuator:
+            case LCD: {
+                return this.isSubtype(Actuator, supertype);
+            }
+            case Sensor:
+            case Actuator: {
+                return this.isSubtype(Brick, supertype);
             }
             default: {
                 return false;
@@ -194,12 +249,18 @@ export class ArduinoMlAstReflection extends AbstractAstReflection {
     getReferenceType(refInfo: ReferenceInfo): string {
         const referenceId = `${refInfo.container.$type}:${refInfo.property}`;
         switch (referenceId) {
-            case 'Action:actuator': {
-                return Actuator;
+            case 'ActuatorAction:actuator': {
+                return DigitalActuator;
             }
             case 'App:initial':
             case 'Transition:next': {
                 return State;
+            }
+            case 'DisplayAction:brick': {
+                return Brick;
+            }
+            case 'DisplayAction:lcd': {
+                return LCD;
             }
             case 'OneCondition:sensor': {
                 return Sensor;

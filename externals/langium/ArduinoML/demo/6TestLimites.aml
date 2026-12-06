@@ -7,14 +7,14 @@ app RedButton initial state off {
 	states
 		off {
 			buzzer <= LOW
-			not (not (button1 is HIGH or not button1 is LOW) 
+			(not (not (button1 is HIGH or not button1 is LOW) 
 			or not (not button2 is LOW and (button2 is HIGH or not button1 is HIGH))) 
-			and not not not (not button1 is HIGH or button2 is LOW) => on
+			and not not not (not button1 is HIGH or button2 is LOW)) => on
 			// equivalent à bouton 1 et bouton 2 sont high
 		}
 		on {
 			buzzer <= HIGH
-			(button1 is LOW) or (button2 is LOW) => off
+			(button1 is LOW or button2 is LOW) => off
 		}
 }
 

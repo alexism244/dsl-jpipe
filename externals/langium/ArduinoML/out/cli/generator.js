@@ -8,6 +8,7 @@ const fs_1 = __importDefault(require("fs"));
 const langium_1 = require("langium");
 const path_1 = __importDefault(require("path"));
 const ast_1 = require("../language-server/generated/ast");
+const arduino_ml_validator_1 = require("../language-server/arduino-ml-validator");
 const cli_util_1 = require("./cli-util");
 function generateInoFile(app, filePath, destination) {
     const data = (0, cli_util_1.extractDestinationAndName)(filePath, destination);
@@ -23,14 +24,20 @@ function generateInoFile(app, filePath, destination) {
 exports.generateInoFile = generateInoFile;
 function compile(app, fileNode) {
     var _a;
+    const lcds = app.bricks.filter(ast_1.isLCD);
     fileNode.append(`
 //Wiring code generated from an ArduinoML model
 // Application name: ` + app.name + `
-
+` + (lcds.length > 0 ? `
+#include <LiquidCrystal.h>
+` : ``) + `
 long debounce = 200;
 enum STATE {` + app.states.map(s => s.name).join(', ') + `};
 
 STATE currentState = ` + ((_a = app.initial.ref) === null || _a === void 0 ? void 0 : _a.name) + `;`, langium_1.NL);
+    for (const lcd of lcds) {
+        fileNode.append(`LiquidCrystal ` + lcd.name + `(` + arduino_ml_validator_1.LCD_BUS_PINS[lcd.bus].join(', ') + `); // bus ` + lcd.bus, langium_1.NL);
+    }
     for (const brick of app.bricks) {
         if ("inputPin" in brick) {
             fileNode.append(`
@@ -45,6 +52,9 @@ long ` + brick.name + `LastDebounceTime = 0;
     for (const brick of app.bricks) {
         if ("inputPin" in brick) {
             compileSensor(brick, fileNode);
+        }
+        else if ((0, ast_1.isLCD)(brick)) {
+            compileLcd(brick, fileNode);
         }
         else {
             compileActuator(brick, fileNode);
@@ -66,6 +76,10 @@ function compileActuator(actuator, fileNode) {
     fileNode.append(`
 		pinMode(` + actuator.outputPin + `, OUTPUT); // ` + actuator.name + ` [Actuator]`);
 }
+function compileLcd(lcd, fileNode) {
+    fileNode.append(`
+		` + lcd.name + `.begin(` + arduino_ml_validator_1.LCD_COLUMNS + `, ` + arduino_ml_validator_1.LCD_ROWS + `); // ` + lcd.name + ` [LCD]`);
+}
 function compileSensor(sensor, fileNode) {
     fileNode.append(`
 		pinMode(` + sensor.inputPin + `, INPUT); // ` + sensor.name + ` [Sensor]`);
@@ -83,45 +97,56 @@ function compileState(state, fileNode) {
 				break;`);
 }
 function compileAction(action, fileNode) {
-    var _a;
-    fileNode.append(`
+    var _a, _b, _c, _d;
+    if ((0, ast_1.isActuatorAction)(action)) {
+        fileNode.append(`
 					digitalWrite(` + ((_a = action.actuator.ref) === null || _a === void 0 ? void 0 : _a.outputPin) + `,` + action.value.value + `);`);
+        return;
+    }
+    // The state of a sensor/actuator is shown as ON/OFF after the text: both full screens are
+    // built here and the sketch picks one with digitalRead (an output pin reads back what was written).
+    const brick = (_b = action.brick) === null || _b === void 0 ? void 0 : _b.ref;
+    const pin = (0, ast_1.isSensor)(brick) ? brick.inputPin : (0, ast_1.isDigitalActuator)(brick) ? brick.outputPin : undefined;
+    // never split ON/OFF across the two rows: if it would straddle them, start it on the second row
+    const straddles = action.text.length < arduino_ml_validator_1.LCD_COLUMNS && action.text.length + arduino_ml_validator_1.BRICK_STATE_WIDTH > arduino_ml_validator_1.LCD_COLUMNS;
+    const prefix = straddles ? action.text.padEnd(arduino_ml_validator_1.LCD_COLUMNS) : action.text;
+    const screenSize = arduino_ml_validator_1.LCD_COLUMNS * arduino_ml_validator_1.LCD_ROWS;
+    const screenOn = (pin === undefined ? action.text : prefix + 'ON').padEnd(screenSize);
+    const screenOff = (pin === undefined ? action.text : prefix + 'OFF').padEnd(screenSize);
+    // lcd.print does not wrap to the second row: write each row explicitly,
+    // padded with spaces so the previous text is erased without an lcd.clear() flicker on every loop
+    for (let row = 0; row < arduino_ml_validator_1.LCD_ROWS; row++) {
+        const lineOn = JSON.stringify(screenOn.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS));
+        const lineOff = JSON.stringify(screenOff.slice(row * arduino_ml_validator_1.LCD_COLUMNS, (row + 1) * arduino_ml_validator_1.LCD_COLUMNS));
+        const line = lineOn === lineOff ? lineOn : `digitalRead(` + pin + `) == HIGH ? ` + lineOn + ` : ` + lineOff;
+        fileNode.append(`
+					` + ((_c = action.lcd.ref) === null || _c === void 0 ? void 0 : _c.name) + `.setCursor(0, ` + row + `);
+					` + ((_d = action.lcd.ref) === null || _d === void 0 ? void 0 : _d.name) + `.print(` + line + `);`);
+    }
 }
 function collectSensors(condition, sensors) {
-    const collectFirst = (first) => {
-        if ((0, ast_1.isOneCondition)(first)) {
-            if (first.sensor.ref)
-                sensors.add(first.sensor.ref);
-        }
-        else if ((0, ast_1.isNotCondition)(first)) {
-            collectFirst(first.condition);
-        }
-        else {
-            collectSensors(first, sensors);
-        }
-    };
-    collectFirst(condition.first);
-    if (condition.others) {
-        collectSensors(condition.others, sensors);
+    if ((0, ast_1.isOneCondition)(condition)) {
+        if (condition.sensor.ref)
+            sensors.add(condition.sensor.ref);
+    }
+    else if ((0, ast_1.isNotCondition)(condition)) {
+        collectSensors(condition.condition, sensors);
+    }
+    else {
+        collectSensors(condition.left, sensors);
+        collectSensors(condition.right, sensors);
     }
 }
 function compileCondition(condition) {
-    const compileFirst = (first) => {
-        var _a;
-        if ((0, ast_1.isOneCondition)(first)) {
-            return `digitalRead(` + ((_a = first.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + first.value.value;
-        }
-        if ((0, ast_1.isNotCondition)(first)) {
-            return `!(` + compileFirst(first.condition) + `)`;
-        }
-        return `(` + compileCondition(first) + `)`;
-    };
-    const firstExpr = compileFirst(condition.first);
-    if (condition.operator && condition.others) {
-        const op = condition.operator === 'and' ? '&&' : '||';
-        return `(` + firstExpr + ` ` + op + ` ` + compileCondition(condition.others) + `)`;
+    var _a;
+    if ((0, ast_1.isOneCondition)(condition)) {
+        return `digitalRead(` + ((_a = condition.sensor.ref) === null || _a === void 0 ? void 0 : _a.inputPin) + `) == ` + condition.value.value;
     }
-    return firstExpr;
+    if ((0, ast_1.isNotCondition)(condition)) {
+        return `!(` + compileCondition(condition.condition) + `)`;
+    }
+    const op = condition.operator === 'and' ? '&&' : '||';
+    return `(` + compileCondition(condition.left) + ` ` + op + ` ` + compileCondition(condition.right) + `)`;
 }
 function compileTransition(transition, fileNode) {
     var _a;

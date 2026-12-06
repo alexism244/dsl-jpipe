@@ -4,7 +4,7 @@
  * DO NOT EDIT MANUALLY!
  ******************************************************************************/
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reflection = exports.ArduinoMlAstReflection = exports.isTransition = exports.Transition = exports.isState = exports.State = exports.isSignal = exports.Signal = exports.isSensor = exports.Sensor = exports.isOneCondition = exports.OneCondition = exports.isNotCondition = exports.NotCondition = exports.isCondition = exports.Condition = exports.isApp = exports.App = exports.isActuator = exports.Actuator = exports.isAction = exports.Action = exports.isBrick = exports.Brick = exports.isAbstractCondition = exports.AbstractCondition = void 0;
+exports.reflection = exports.ArduinoMlAstReflection = exports.isTransition = exports.Transition = exports.isState = exports.State = exports.isSignal = exports.Signal = exports.isSensor = exports.Sensor = exports.isOneCondition = exports.OneCondition = exports.isNotCondition = exports.NotCondition = exports.isLCD = exports.LCD = exports.isDisplayAction = exports.DisplayAction = exports.isDigitalActuator = exports.DigitalActuator = exports.isBinaryCondition = exports.BinaryCondition = exports.isApp = exports.App = exports.isActuatorAction = exports.ActuatorAction = exports.isBrick = exports.Brick = exports.isActuator = exports.Actuator = exports.isAction = exports.Action = exports.isAbstractCondition = exports.AbstractCondition = void 0;
 /* eslint-disable */
 const langium_1 = require("langium");
 exports.AbstractCondition = 'AbstractCondition';
@@ -12,11 +12,6 @@ function isAbstractCondition(item) {
     return exports.reflection.isInstance(item, exports.AbstractCondition);
 }
 exports.isAbstractCondition = isAbstractCondition;
-exports.Brick = 'Brick';
-function isBrick(item) {
-    return exports.reflection.isInstance(item, exports.Brick);
-}
-exports.isBrick = isBrick;
 exports.Action = 'Action';
 function isAction(item) {
     return exports.reflection.isInstance(item, exports.Action);
@@ -27,16 +22,41 @@ function isActuator(item) {
     return exports.reflection.isInstance(item, exports.Actuator);
 }
 exports.isActuator = isActuator;
+exports.Brick = 'Brick';
+function isBrick(item) {
+    return exports.reflection.isInstance(item, exports.Brick);
+}
+exports.isBrick = isBrick;
+exports.ActuatorAction = 'ActuatorAction';
+function isActuatorAction(item) {
+    return exports.reflection.isInstance(item, exports.ActuatorAction);
+}
+exports.isActuatorAction = isActuatorAction;
 exports.App = 'App';
 function isApp(item) {
     return exports.reflection.isInstance(item, exports.App);
 }
 exports.isApp = isApp;
-exports.Condition = 'Condition';
-function isCondition(item) {
-    return exports.reflection.isInstance(item, exports.Condition);
+exports.BinaryCondition = 'BinaryCondition';
+function isBinaryCondition(item) {
+    return exports.reflection.isInstance(item, exports.BinaryCondition);
 }
-exports.isCondition = isCondition;
+exports.isBinaryCondition = isBinaryCondition;
+exports.DigitalActuator = 'DigitalActuator';
+function isDigitalActuator(item) {
+    return exports.reflection.isInstance(item, exports.DigitalActuator);
+}
+exports.isDigitalActuator = isDigitalActuator;
+exports.DisplayAction = 'DisplayAction';
+function isDisplayAction(item) {
+    return exports.reflection.isInstance(item, exports.DisplayAction);
+}
+exports.isDisplayAction = isDisplayAction;
+exports.LCD = 'LCD';
+function isLCD(item) {
+    return exports.reflection.isInstance(item, exports.LCD);
+}
+exports.isLCD = isLCD;
 exports.NotCondition = 'NotCondition';
 function isNotCondition(item) {
     return exports.reflection.isInstance(item, exports.NotCondition);
@@ -69,18 +89,26 @@ function isTransition(item) {
 exports.isTransition = isTransition;
 class ArduinoMlAstReflection extends langium_1.AbstractAstReflection {
     getAllTypes() {
-        return ['AbstractCondition', 'Action', 'Actuator', 'App', 'Brick', 'Condition', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
+        return ['AbstractCondition', 'Action', 'Actuator', 'ActuatorAction', 'App', 'BinaryCondition', 'Brick', 'DigitalActuator', 'DisplayAction', 'LCD', 'NotCondition', 'OneCondition', 'Sensor', 'Signal', 'State', 'Transition'];
     }
     computeIsSubtype(subtype, supertype) {
         switch (subtype) {
-            case exports.Actuator:
-            case exports.Sensor: {
-                return this.isSubtype(exports.Brick, supertype);
+            case exports.ActuatorAction:
+            case exports.DisplayAction: {
+                return this.isSubtype(exports.Action, supertype);
             }
-            case exports.Condition:
+            case exports.BinaryCondition:
             case exports.NotCondition:
             case exports.OneCondition: {
                 return this.isSubtype(exports.AbstractCondition, supertype);
+            }
+            case exports.DigitalActuator:
+            case exports.LCD: {
+                return this.isSubtype(exports.Actuator, supertype);
+            }
+            case exports.Sensor:
+            case exports.Actuator: {
+                return this.isSubtype(exports.Brick, supertype);
             }
             default: {
                 return false;
@@ -90,12 +118,18 @@ class ArduinoMlAstReflection extends langium_1.AbstractAstReflection {
     getReferenceType(refInfo) {
         const referenceId = `${refInfo.container.$type}:${refInfo.property}`;
         switch (referenceId) {
-            case 'Action:actuator': {
-                return exports.Actuator;
+            case 'ActuatorAction:actuator': {
+                return exports.DigitalActuator;
             }
             case 'App:initial':
             case 'Transition:next': {
                 return exports.State;
+            }
+            case 'DisplayAction:brick': {
+                return exports.Brick;
+            }
+            case 'DisplayAction:lcd': {
+                return exports.LCD;
             }
             case 'OneCondition:sensor': {
                 return exports.Sensor;

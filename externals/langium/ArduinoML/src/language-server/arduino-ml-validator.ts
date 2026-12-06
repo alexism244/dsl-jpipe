@@ -1,10 +1,22 @@
 import { ValidationAcceptor, ValidationChecks } from 'langium';
-import { App, ArduinoMlAstType, Brick, isActuator, State } from './generated/ast';
+import { App, ArduinoMlAstType, Brick, DisplayAction, isDigitalActuator, isLCD, LCD, State } from './generated/ast';
 import type { ArduinoMlServices } from './arduino-ml-module';
 
-/**
- * Register custom validation checks.
- */
+export const LCD_BUS_PINS: Record<number, number[]> = {
+    1: [2, 3, 4, 5, 6, 7, 8],
+    2: [10, 11, 12, 13, 14, 15, 16]
+};
+
+export const LCD_BLOCKED_DIGITAL_PINS: Record<number, number[]> = {
+    1: [8, 9],
+    2: [10, 11, 12]
+};
+
+export const LCD_COLUMNS = 16;
+export const LCD_ROWS = 2;
+/** Width of a displayed brick state: 'ON' or 'OFF'. */
+export const BRICK_STATE_WIDTH = 3;
+
 export function registerValidationChecks(services: ArduinoMlServices) {
     const registry = services.validation.ValidationRegistry;
     const validator = services.validation.ArduinoMlValidator;
@@ -14,14 +26,16 @@ export function registerValidationChecks(services: ArduinoMlServices) {
             validator.checkUniqueNames,
             validator.checkPins,
             validator.checkStateMachine
+        ],
+        LCD: validator.checkLcdBus,
+        DisplayAction: [
+            validator.checkDisplayLength,
+            validator.checkDisplayedBrick
         ]
     };
     registry.register(checks, validator);
 }
 
-/**
- * Implementation of custom validations.
- */
 export class ArduinoMlValidator {
 
     checkAppNameStartsWithCapital(app: App, accept: ValidationAcceptor): void {
@@ -55,10 +69,28 @@ export class ArduinoMlValidator {
 
     checkPins(app: App, accept: ValidationAcceptor): void {
         const usedPins = new Map<number, Brick>();
+        const usedBuses = new Map<number, LCD>();
+
         for (const brick of app.bricks) {
-            const pin = isActuator(brick) ? brick.outputPin : brick.inputPin;
+            if (!isLCD(brick)) continue;
+            const existingLcd = usedBuses.get(brick.bus);
+            if (existingLcd) {
+                accept('error', `Bus ${brick.bus} is already used by LCD '${existingLcd.name}'.`, { node: brick, property: 'bus' });
+            } else {
+                usedBuses.set(brick.bus, brick);
+            }
+            for (const blockedPin of LCD_BLOCKED_DIGITAL_PINS[brick.bus] ?? []) {
+                if (!usedPins.has(blockedPin)) {
+                    usedPins.set(blockedPin, brick);
+                }
+            }
+        }
+
+        for (const brick of app.bricks) {
+            if (isLCD(brick)) continue;
+            const pin = isDigitalActuator(brick) ? brick.outputPin : brick.inputPin;
             const report = (severity: 'error' | 'warning', message: string) => {
-                if (isActuator(brick)) {
+                if (isDigitalActuator(brick)) {
                     accept(severity, message, { node: brick, property: 'outputPin' });
                 } else {
                     accept(severity, message, { node: brick, property: 'inputPin' });
@@ -71,10 +103,35 @@ export class ArduinoMlValidator {
 
             const existing = usedPins.get(pin);
             if (existing) {
-                report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                if (isLCD(existing)) {
+                    report('error', `Pin ${pin} is reserved by LCD '${existing.name}' on bus ${existing.bus}.`);
+                } else {
+                    report('error', `Pin ${pin} is already used by brick '${existing.name}'.`);
+                }
             } else {
                 usedPins.set(pin, brick);
             }
+        }
+    }
+
+    checkLcdBus(lcd: LCD, accept: ValidationAcceptor): void {
+        if (!LCD_BUS_PINS[lcd.bus]) {
+            accept('error', `Bus ${lcd.bus} does not exist on the Electronic Bricks chassis (use ${Object.keys(LCD_BUS_PINS).join(' or ')}).`, { node: lcd, property: 'bus' });
+        }
+    }
+
+    checkDisplayLength(action: DisplayAction, accept: ValidationAcceptor): void {
+        const max = LCD_COLUMNS * LCD_ROWS;
+        const length = action.text.length + (action.brick ? BRICK_STATE_WIDTH : 0);
+        if (length > max) {
+            const detail = action.brick ? ` (text + ${BRICK_STATE_WIDTH} for ON/OFF)` : '';
+            accept('error', `Message is ${length} characters long${detail}, the LCD screen (${LCD_COLUMNS}x${LCD_ROWS}) can display ${max} at most.`, { node: action, property: 'text' });
+        }
+    }
+
+    checkDisplayedBrick(action: DisplayAction, accept: ValidationAcceptor): void {
+        if (isLCD(action.brick?.ref)) {
+            accept('error', `'${action.brick?.ref?.name}' is an LCD screen: only the state of a sensor or an actuator can be displayed.`, { node: action, property: 'brick' });
         }
     }
 
