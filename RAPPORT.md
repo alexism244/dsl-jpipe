@@ -1,219 +1,170 @@
-# Rapport Lab 1 — Domain Specific Language : ArduinoML
+# Rapport Lab 1 — ArduinoML
 
-**Université Côte d'Azur — SI5-M2 (2026–2027)**  
-**Cours :** Domain Specific Language (Julien Deantoni)  
-**Équipe :** Alexis Martini, Corentin Veillard, Virgile Lassagne  
-**Code source :** [https://github.com/alexism244/dsl-jpipe](https://github.com/alexism244/dsl-jpipe)
+**Université Côte d'Azur — SI5-M2 (2026–2027)** · Domain Specific Language (Julien Deantoni)  
+**Équipe :** Alexis Martini, Corentin Veillard, Virgile Lassagne · **Code :** [github.com/alexism244/dsl-jpipe](https://github.com/alexism244/dsl-jpipe)
 
 ---
 
-## 1. Objectif & Architecture générale
+## 1. Objectif
 
-L'objectif de ce projet est d'étendre le noyau **ArduinoML** afin de supporter l'ensemble des 4 *Basic Scenarios* (incluant des transitions booléennes composées) ainsi que l'extension **« Supporting the LCD screen »**, à travers deux implémentations équivalentes du même langage :
-1. **External DSL** en **Langium** (TypeScript / Node.js — `externals/langium/ArduinoML`).
-2. **Internal DSL** en **Groovy** (sur le noyau Java `kernels/jvm` — `embeddeds/groovy/GroovuinoML`, exécutable via **Docker**).
+Étendre ArduinoML pour couvrir les 4 *Basic Scenarios* (dont les transitions booléennes composées) et l'extension **« Supporting the LCD screen »**, dans deux implémentations :
 
-Les deux implémentations partagent le même modèle conceptuel, les mêmes règles de validation statique liées au shield *Electronic Bricks*, et génèrent un code Arduino (`.ino`) directement compilable et téléversable sur **Arduino Uno**.
+- **DSL externe — Langium** (`externals/langium/ArduinoML`) ;
+- **DSL interne — Groovy** sur le noyau `kernels/jvm` (`embeddeds/groovy/GroovuinoML`, exécuté via Docker).
+
+Les deux valident le modèle pour l'Arduino Uno équipé du shield *Electronic Bricks* et génèrent un `.ino` compilable.
 
 ---
 
-## 2. Description des langages développés
+## 2. Le langage
 
-### 2.1 Modèle de domaine (Syntaxe abstraite)
+### 2.1 Modèle de domaine
 
 ![Diagramme de classes UML d'ArduinoML](./uml.png)
 
-Le modèle de domaine repose sur une machine à états de Moore déterministe : une `App` possède `1..*` `Brick`, `1..*` `State` et référence `1` état `initial` ; chaque `State` contient `1..*` `Action` et `1` `Transition` pointant vers `1` état `next`. Plusieurs choix de modélisation structurent cet AST :
-* **Séparation `Actuator` → `DigitalActuator` | `LCD` :** un `LCD` est conceptuellement une sortie, mais il se connecte sur un `bus` (`1` ou `2`) au lieu d'un `outputPin` et ne reçoit pas de `Signal` (`HIGH`/`LOW`). Cette spécialisation évite les attributs nuls et empêche par typage d'affecter un signal binaire à un écran (`screen <= HIGH`).
-* **Spécialisation `Action` → `ActuatorAction` | `DisplayAction` :** `ActuatorAction` cible uniquement un `DigitalActuator` et un `Signal`, tandis que `DisplayAction` cible un `LCD` (`1`), un `text` et **optionnellement une `Brick` (`0..1`)**. Référencer la classe mère `Brick` permet d'afficher indifféremment l'état d'un `Sensor` ou d'un `DigitalActuator` (le seul cas invalide — afficher un `LCD` — étant filtré par le validateur).
-* **Pattern *Composite* pour `AbstractCondition` :** pour dépasser la transition mono-capteur d'origine et supporter le *Dual-check alarm* ainsi que des expressions booléennes arbitraires, les conditions forment un arbre récursif : `OneCondition` (feuille `sensor is Signal`), `NotCondition` (nœud unaire `not`) et `BinaryCondition` (nœud binaire `left`, `right`, `operator` `and`|`or`). Cette structure se traduit directement par un parcours récursif en C++.
+Machine à états de Moore : une `App` contient des `Brick` et des `State` ; chaque état exécute ses `Action`, puis évalue son unique `Transition`.
 
-*Note d'implémentation (`kernels/jvm` / Groovy) :* afin de préserver la rétrocompatibilité avec les scripts existants du noyau Java (`Switch.groovy`, `SwitchTemporal.groovy`), trois adaptations mineures ont été conservées côté JVM : `LCD` hérite directement de `Brick`, `Action` reste la classe concrète des actionneurs digitaux (`DisplayAction extends Action`), et `ConditionTransition` spécialise `Transition` en portant une `Condition`.
-
----
+- **`Actuator → DigitalActuator | LCD`** : un LCD est une sortie, mais il se branche sur un bus et reçoit du texte.
+- **`Action → ActuatorAction | DisplayAction`** : chaque action ne référence que la brique qu'elle sait piloter, donc `screen <= HIGH` et `led <= "Hello"` sont rejetés par le linker, sans code de validation.
+- **`AbstractCondition → OneCondition | NotCondition | BinaryCondition`** (pattern *Composite*) : des expressions booléennes imbriquées, traduites en C++ par un parcours récursif. À la génération, les `BounceGuard` (200 ms) sont évalués hors de l'expression booléenne (`if ((<cond>) && guard...)`) afin qu'un `not` n'inverse jamais l'anti-rebond.
 
 ### 2.2 Syntaxe concrète
 
-#### External DSL — Forme eBNF (Langium)
-```ebnf
-App               ::= 'app' ID 'initial' 'state' ID '{'
-                          'bricks' Brick+
-                          'states' State+
-                      '}' ;
+**DSL externe (eBNF Langium)**
 
+```ebnf
+App               ::= 'app' ID 'initial' 'state' ID '{' 'bricks' Brick+ 'states' State+ '}' ;
 Brick             ::= Actuator | Sensor ;
 Actuator          ::= DigitalActuator | LCD ;
 DigitalActuator   ::= 'Actuator' ID ':' INT ;
 LCD               ::= 'LCD' ID ':' 'bus' INT ;
 Sensor            ::= 'Sensor' ID ':' INT ;
-
 State             ::= ID '{' Action+ Transition '}' ;
 Action            ::= ActuatorAction | DisplayAction ;
 ActuatorAction    ::= ID '<=' Signal ;
 DisplayAction     ::= ID '<=' STRING ( '+' ID )? ;
-
 Transition        ::= AbstractCondition '=>' ID ;
 AbstractCondition ::= OneCondition | NotCondition | BinaryCondition ;
 BinaryCondition   ::= '(' AbstractCondition ( 'and' | 'or' ) AbstractCondition ')' ;
 NotCondition      ::= 'not' AbstractCondition ;
 OneCondition      ::= ID 'is' Signal ;
-
 Signal            ::= 'HIGH' | 'LOW' ;
 ```
-Le parenthésage obligatoire de `BinaryCondition` rend la grammaire strictement **LL(1)** (sans ambiguïté de priorité entre `and` et `or`), tout en permettant l'imbrication arbitraire de `not`, `and` et `or`.
 
-#### Internal DSL — Syntaxe embarquée (Groovy)
-La syntaxe Groovy exploite les *command chains* et *closures* pour les déclarations et actions, et un *builder* chaîné (`becomes(...).and(...).or(...).not()`) pour les conditions composées :
+Les parenthèses obligatoires autour de `and` et `or` suppriment toute question de priorité : la grammaire est non ambiguë.
+
+**DSL interne (Groovy)** : des *command chains* pour les briques et les actions, et un *builder* chaîné pour les conditions composées (`becomes(...).and(...).not()`).
+
 ```groovy
-sensor "button" pin 10
-actuator "led" pin 11
 lcd "screen" bus 1
-
 state "lit" means led becomes high and screen shows "led := ", led
-initial "lit"
-
 from "lit" to "off" when becomes("button", high)
-export "AppName"
 ```
 
----
+### 2.3 Validation statique (commune aux deux DSL)
 
-### 2.3 Validation statique (commune aux deux implémentations)
-
-Implémentée dans `arduino-ml-validator.ts` (Langium) et `ModelValidator.groovy` (Groovy), la validation vérifie la réalisabilité du modèle sur la plateforme Arduino Uno + shield *Electronic Bricks* :
-
-| Règle | Sévérité | Comportement |
-|---|---|---|
-| Unicité des noms de briques et d'états | `error` | Bloque la génération `.ino` |
-| Pins digitaux dans `D8..D12` et sans doublon | `error` | Bloque la génération `.ino` |
-| Bus LCD valide (`1` ou `2`) et unique | `error` | Bloque la génération `.ino` |
-| Conflit de pins avec le bus LCD (`BUS 1`: `8,9` ; `BUS 2`: `10..12`) | `error` | Bloque la génération `.ino` |
-| Message LCD `<= 32` caractères (incluant `+3` pour `ON`/`OFF`) | `error` | Bloque la génération `.ino` |
-| Interdiction d'afficher l'état d'un `LCD` | `error` | Bloque la génération `.ino` |
-| États inatteignables depuis `initial` & auto-transitions bloquantes | `warning` | Alerte l'utilisateur sans bloquer |
-| Majuscule initiale sur le nom de l'application | `warning` | Convention de nommage |
-
-En cas d'`error`, la génération est interrompue (code de sortie `1` dans la CLI Langium, `IllegalStateException` dans Groovy).
-
----
-
-## 3. Extension « Supporting the LCD screen » et implémentation
-
-L'extension cible l'écran **LCD 1602** (`16×2` caractères, contrôleur HD44780) branché via la nappe 10 broches sur les ports `BUS 1` ou `BUS 2` du shield *Electronic Bricks*.
-
-### 3.1 Contraintes matérielles & Validation
-* **Allocation des bus :** `BUS 1` utilise `D2..D8` (et réserve physiquement `D8, D9` sur le shield, laissant `D10..D12` et `A1..A5` libres — configuration privilégiée) ; `BUS 2` utilise `D10..D13` et `A0..A2` (bloquant `D10..D12`). Le validateur enregistre d'abord les pins réservés par chaque `LCD`, puis rejette toute brique digitale entrant en conflit.
-* **Vérification statique de longueur :** un `DisplayAction` contenant un texte constant et une brique optionnelle a une longueur maximale statique de `text.length + 3` (`"OFF"` étant le pire cas sur 3 caractères). Tout message dépassant `32` caractères (`16×2`) est rejeté avant génération.
-
-### 3.2 Génération du code Arduino (`.ino`)
-* **Initialisation :** ajout conditionnel de `#include <LiquidCrystal.h>` en tête de fichier, déclaration `LiquidCrystal <name>(<pins>);` selon le bus, et `<name>.begin(16, 2);` dans `setup()`.
-* **Affichage sans scintillement :** au lieu d'appeler `lcd.clear()` à chaque itération de `loop()`, le générateur pré-calcule les deux écrans complets de 32 caractères (`ON` et `OFF`), complétés par des espaces, puis émet un `setCursor(0, row)` / `print(...)` par ligne.
-* **Non-coupure de `ON`/`OFF` :** si l'état `ON`/`OFF` chevauche la limite des 16 caractères entre la ligne 0 et la ligne 1, le générateur complète la ligne 0 par des espaces et place l'état en début de ligne 1.
-* **Lecture unifiée capteur/actionneur :** l'état affiché est évalué par `digitalRead(pin) == HIGH ? lineOn : lineOff`, ce qui fonctionne à la fois pour un `Sensor` (`INPUT`) et pour un `DigitalActuator` (`OUTPUT`, la lecture d'un pin en sortie sur ATmega328 renvoyant le dernier niveau écrit).
-* **Anti-rebond et négation (`not`) :** dans les transitions composées, les `BounceGuard` (200 ms) sont évalués **hors** de l'expression booléenne (`if ((<condition>) && guard1 && guard2)`) afin qu'une négation `!(...)` n'inverse jamais l'anti-rebond.
-
----
-
-## 4. Scénarios implémentés & Validation matérielle
-
-Les **9 scénarios** suivants ont été implémentés dans les deux langages (`.aml` dans `externals/langium/ArduinoML/demo/` et `.groovy` dans `embeddeds/groovy/GroovuinoML/scripts/`), générés en `.ino`, et **tous testés physiquement** sur la carte Arduino Uno équipée du shield *Electronic Bricks*, de LEDs, d'un buzzer, de boutons et de l'écran LCD 1602 :
-
-| Scénario | Objectif couvert |
+| Règle | Sévérité |
 |---|---|
-| `1SimpleAlarm` | Basic 1 : bouton maintenu → LED + buzzer ON, relâché → OFF |
-| `2DualCheckAlarm` | Basic 2 : 2 boutons simultanés (`and`) → buzzer ON, 1 relâché (`or`) → OFF |
-| `3StateAlarm` | Basic 3 : bascule d'état ON/OFF à chaque appui |
-| `4MultiStateAlarm` | Basic 4 : cycle à 3 états (`ready` → `buzz` → `led` → `ready`) |
-| `5Not`, `6TestLimites` | Validation de l'imbrication complexe de `not`, `and`, `or` |
-| `7LcdDisplay` | LCD : messages constants multi-lignes (jusqu'à 32 caractères) |
-| `8LcdBrickState` | LCD : état dynamique d'une LED et d'un bouton + gestion du retour à la ligne |
-| `9LcdStatus` | **Scénario d'acceptation LCD** : texte fixe + état `led` + état `button` sur 3 états |
+| Noms de briques et d'états uniques | error |
+| Pins digitaux entre D8 et D12, sans doublon | error |
+| Bus LCD égal à 1 ou 2, un seul LCD par bus | error |
+| Pins réservés par le bus (bus 1 : D8–D9 ; bus 2 : D10–D12) | error |
+| Message de 32 caractères au plus (+3 pour `ON`/`OFF`) | error |
+| Affichage de l'état d'un LCD | error |
+| État inatteignable, auto-transition bloquante | warning |
+| Nom d'application sans majuscule | warning |
 
-### Exemple comparatif — Scénario d'acceptation LCD (`9LcdStatus`)
+Une `error` bloque la génération du `.ino`.
 
-**Langium (`9LcdStatus.aml`) :**
-```text
-app LcdStatus initial state ready {
-    bricks
-        Sensor button : 10
-        Actuator led : 11
-        LCD screen : bus 1
-    states
-        ready { led <= LOW   screen <= "Press the button"   button is HIGH => lit }
-        lit   { led <= HIGH  screen <= "led := " + led      button is HIGH => watch }
-        watch { led <= LOW   screen <= "button := " + button button is HIGH => ready }
-}
-```
+---
 
-**Groovy (`9LcdStatus.groovy`) :**
-```groovy
-sensor "button" pin 10
-actuator "led" pin 11
-lcd "screen" bus 1
+## 3. Extension LCD
 
-state "ready" means led becomes low and screen shows "Press the button"
-state "lit" means led becomes high and screen shows "led := ", led
-state "watch" means led becomes low and screen shows "button := ", button
-initial "ready"
+### 3.1 Implémentation
 
-from "ready" to "lit" when becomes("button", high)
-from "lit" to "watch" when becomes("button", high)
-from "watch" to "ready" when becomes("button", high)
-export "LcdStatus"
-```
+- **Matériel** : un LCD 1602 (16×2, contrôleur HD44780) relié au shield par une nappe, sur le bus 1 (D2–D8) ou le bus 2 (D10–D13 et A0–A2).
+- **Syntaxe** : `screen <= "Hello"` affiche un texte fixe ; `screen <= "led := " + led` ajoute l'état `ON`/`OFF` d'un capteur ou d'un actionneur.
+- **Génération** : `#include <LiquidCrystal.h>`, puis `LiquidCrystal screen(<pins du bus>)` et `screen.begin(16, 2)`. Pour chaque `DisplayAction`, les deux écrans possibles sont calculés à la génération, et la carte choisit lequel afficher :
 
-**Extrait du code Arduino généré (identique fonctionnellement dans les deux DSL) :**
 ```cpp
-#include <LiquidCrystal.h>
-...
-LiquidCrystal screen(2, 3, 4, 5, 6, 7, 8); // bus 1
-...
-case lit:
-    digitalWrite(11, HIGH);
-    screen.setCursor(0, 0);
-    screen.print(digitalRead(11) == HIGH ? "led := ON       " : "led := OFF      ");
-    screen.setCursor(0, 1);
-    screen.print("                ");
-    buttonBounceGuard = millis() - buttonLastDebounceTime > debounce;
-    if ((digitalRead(10) == HIGH) && buttonBounceGuard) {
-        buttonLastDebounceTime = millis();
-        currentState = watch;
-    }
-break;
+screen.print(digitalRead(11) == HIGH ? "led := ON       " : "led := OFF      ");
+```
+
+### 3.2 Nos choix de conception
+
+| Choix | Alternative écartée | Pourquoi |
+|---|---|---|
+| Le LCD **est un** `Actuator` (`DigitalActuator \| LCD`) | Un LCD comme brique à part | Fidèle au domaine (c'est une sortie), sans perdre le typage : `ActuatorAction` vise un `DigitalActuator`, `DisplayAction` un `LCD` |
+| La valeur est **lue pendant l'exécution** | Un texte constant différent dans chaque état | Le sujet distingue les messages « constants » de ceux « built based on sensors or actuator status ». Un texte par état n'est qu'un message constant, et `temperature := 25 deg` serait impossible |
+| Une brique optionnelle **après** le texte (`+ brick`) | Une liste de morceaux (`TextPart` / `BrickValuePart`) | Suffisant pour le scénario d'acceptation. La liste est l'évolution naturelle si un message doit contenir plusieurs valeurs |
+| Le séparateur `+` | `screen <= "texte" led` | Sans lui, le parseur ne sait pas si `led` est la brique affichée ou le début de l'action suivante (`led <= HIGH`) |
+| Les écrans `ON`/`OFF` sont **précalculés** | Concaténer une `String` sur la carte, appeler `lcd.clear()` | Aucune allocation sur les 2 Ko de RAM de l'Uno, aucun scintillement, et le passage à la ligne est réglé à la génération : `ON`/`OFF` n'est jamais coupé entre les deux lignes |
+| `digitalRead` aussi pour un actionneur | Mémoriser dans une variable l'état écrit | Sur l'ATmega328, lire un pin en sortie renvoie le niveau écrit : un seul mécanisme sert au capteur et à l'actionneur |
+| Pas de capteur analogique | Un `AnalogSensor` affiché avec `analogRead` | Hors du scénario d'acceptation, et le bus 2 occupe déjà A0–A2 |
+
+---
+
+## 4. Scénarios
+
+Les 9 scénarios sont écrits dans les deux DSL (`demo/*.aml` et `scripts/*.groovy`), générés, puis testés sur la carte.
+
+| Scénario | Ce qu'il couvre |
+|---|---|
+| `1SimpleAlarm` à `4MultiStateAlarm` | Les 4 *Basic Scenarios* (dont le *Dual-check* avec `and`/`or`) |
+| `5Not`, `6TestLimites` | L'imbrication de `not`, `and` et `or` |
+| `7LcdDisplay` | Messages constants sur deux lignes |
+| `8LcdBrickState` | État d'une LED et d'un bouton ; `ON`/`OFF` reporté au début de la deuxième ligne |
+| `9LcdStatus` | **Scénario d'acceptation** : texte fixe, état de la LED, état du bouton |
+
+**Scénario d'acceptation (`9LcdStatus.aml`, extrait)**
+
+```text
+lit   { led <= HIGH  screen <= "led := " + led          button is HIGH => watch }
+watch { led <= LOW   screen <= "button := " + button    button is HIGH => ready }
+```
+
+**Messages non affichables, refusés avant le téléversement**
+
+```text
+screen <= "123456789012345678901234567890" + led
+→ line 15: Message is 33 characters long (text + 3 for ON/OFF), the LCD screen (16x2) can display 32 at most.
+
+LCD screen : bus 2      (avec le bouton sur D10)
+→ line 3: Pin 10 is reserved by LCD 'screen' on bus 2.
 ```
 
 ---
 
-## 5. Analyse critique & Retour d'expérience
+## 5. Analyse critique
 
-### 5.1 Pertinence d'un DSL pour ArduinoML
-* **Apports :** Un DSL est particulièrement adapté au domaine ArduinoML : un modèle de 15 lignes génère 50 à 70 lignes de C++ répétitif (gestion d'`enum`, `pinMode`, anti-rebond `millis()`, formatage 2×16 du LCD). Surtout, la **validation statique** capture des erreurs matérielles critiques (conflit de pin entre le bus LCD et un capteur, texte tronqué à l'écran, pin hors `D8..D12`) bien avant le téléversement.
-* **Limites :** L'abstraction atteint vite ses bornes si l'utilisateur veut sortir du cadre prévu (transitions multiples par état, briques analogiques, gestion fine de la mémoire ou d'interruptions). Chaque nouveau besoin matériel impose d'étendre à la fois la syntaxe, le validateur et le générateur.
+### 5.1 Le DSL face au cas ArduinoML
 
-### 5.2 Choix technologiques et retour d'expérience
+**Apports.** Un modèle d'une vingtaine de lignes produit 40 à 60 lignes de C++ répétitif (enum des états, `pinMode`, anti-rebond, formatage 16×2). La validation intercepte les erreurs matérielles avant le téléversement : conflit de pins avec le bus, texte trop long.
 
-#### External DSL : Langium
-* **Pourquoi ce choix :** Un membre de l'équipe connaissant déjà **Lex/Yacc**, nous avons écarté cette piste trop bas niveau en C (AST manuel, gestion mémoire, pas d'outillage éditeur). **Xtext** (stack Java/Eclipse) était plus lourd à déployer et **MPS** (projectionnel) moins naturel pour du versioning Git classique. **Langium** combine une grammaire eBNF déclarative avec un écosystème TypeScript moderne générant automatiquement parseur, AST typé, cross-références (`[Brick:ID]`, `[State:ID]`) et serveur de langage (**LSP**) dans VS Code.
-* **Retour d'expérience :** Très productif pour la validation statique et la maintenance grâce au typage TypeScript. La principale difficulté rencontrée a été la conception d'une grammaire **LL(1)** sans ambiguïté pour `and`/`or`/`not` : imposer les parenthèses sur `BinaryCondition` a fortement simplifié l'AST, l'UML et le générateur.
+**Limites de nos choix.**
 
-#### Internal DSL : Groovy
-* **Pourquoi ce choix :** Nous voulions une syntaxe déclarative proche d'un langage externe grâce aux *command chains* et *closures* (plus expressifs qu'une *Fluent API* Java/TS ou que l'indentation Python), tout en nous appuyant sur `GroovuinoML`/`kernels/jvm` et en profitant du projet pour **découvrir un nouveau langage** et sa métaprogrammation.
-* **Retour d'expérience :** La syntaxe est très lisible pour les briques et les actions (`led becomes high and screen shows "led := ", led`). Deux limites ont toutefois émergé :
-  1. **Expressions booléennes imbriquées :** les *command chains* Groovy deviennent fragiles avec des parenthèses et négations imbriquées, ce qui a conduit à un style chaîné plus verbeux (`becomes("button1", high).and(...)`) moins naturel que notre syntaxe Langium.
-  2. **Outillage et validation :** la dépendance du projet de base à **Groovy 2.3 / JDK 8** a posé des problèmes de portabilité résolus par une image **Docker** (`maven:3.9.9-eclipse-temurin-8`). De plus, la validation ne s'exécute qu'au lancement du script (`export`), sans feedback temps réel dans l'éditeur contrairement au LSP de Langium.
+- **Une seule transition par état** : deux boutons menant à deux états différents demandent des états intermédiaires.
+- **Un validateur figé sur un shield** (pins D8–D12, tables des bus) : changer de matériel oblige à modifier le code du validateur.
+- **`ON` veut dire `HIGH`** : avec un bouton câblé en pull-up, l'affichage serait inversé.
+- **Un écran réécrit à chaque tour de `loop`** (32 caractères, quelques millisecondes), même quand il n'a pas changé.
+- **Deux DSL qui ne sont pas strictement équivalents** : pour rester compatible avec les scripts existants du noyau Java, côté Groovy `LCD` hérite directement de `Brick` et `Action` reste concrète. Les garanties de typage diffèrent donc entre les deux.
 
-| Critère | Langium (External) | Groovy (Internal) |
+### 5.2 Les technologies
+
+- **Langium.** La grammaire déclarative génère le parseur, l'AST typé, les références croisées et un serveur de langage, qui valide en direct dans VS Code. Les références typées nous ont donné les contrôles de cohérence sans effort. En contrepartie, leurs messages restent techniques (« Could not resolve reference to DigitalActuator named 'screen' »), et le lookahead limité du parseur nous a imposé le `+`. Nous l'avons préféré à Lex/Yacc (AST et outillage à écrire à la main), à Xtext (pile Eclipse plus lourde) et à MPS (éditeur projectionnel, peu adapté à Git).
+- **Groovy.** Les *command chains* et les *closures* donnent une syntaxe lisible pour les briques et les actions, et le projet nous a fait découvrir un nouveau langage. Mais les expressions booléennes imbriquées cassent les *command chains*, d'où le *builder* `becomes(...).and(...)`. De plus, la dépendance à Groovy 2.3 et au JDK 8 nous a obligés à passer par Docker.
+
+| | Langium (externe) | Groovy (interne) |
 |---|---|---|
-| Liberté syntaxique | Totale (eBNF dédiée) | Contrainte par le langage hôte |
-| Support éditeur & validation | Temps réel (LSP VS Code) | À l'exécution du script (`export`) |
-| Coût de mise en place | Faible (Node.js / TS) | Moyen (JDK 8 / Maven → Docker) |
-| Maintenabilité de la sémantique | Très bonne (AST TS fortement typé) | Bonne (`kernels/jvm` + Visitor Java) |
+| Liberté syntaxique | Totale | Contrainte par Groovy |
+| Retour d'erreur | En direct dans l'éditeur | Au lancement du script |
+| Mise en place | Node.js | JDK 8 + Maven, via Docker |
 
 ---
 
-## 6. Répartition des responsabilités
+## 6. Responsabilités
 
-* **Travail collectif (Alexis, Corentin, Virgile) :** réflexion initiale sur le langage, conception et réalisation du modèle de domaine (diagramme de classes UML), définition des fonctionnalités de l'extension LCD et choix technologiques (Langium + Groovy).
-* **Alexis Martini :** extension des conditions booléennes dans Langium (`and`/`or`/`not`, refonte `AbstractCondition`/`BinaryCondition`), implémentation du validateur Langium (`arduino-ml-validator.ts`, dont les conflits de pins BUS), tests matériels sur Arduino Uno, rédaction du rapport.
-* **Virgile Lassagne :** conception et implémentation de l'extension LCD dans Langium (`DigitalActuator | LCD`, `DisplayAction` texte constant et état dynamique `ON`/`OFF`, validation longueur `<= 32` et bus, générateur `LiquidCrystal` 2×16 sans scintillement, scénarios `7LcdDisplay`, `8LcdBrickState`, `9LcdStatus`).
-* **Corentin Veillard :** mise en place initiale des premiers scénarios (`exo1`), implémentation complète de l'Internal DSL **Groovy** (`kernels/jvm`, `GroovuinoMLBasescript.groovy`, `ModelValidator.groovy`, `ToWiring.java`), portage des 9 scénarios `.groovy`, et conteneurisation **Docker** (JDK 8 + Maven) pour la génération reproductible des `.ino`.
+- **Ensemble** : modèle de domaine (UML), choix de l'extension et des technologies.
+- **Alexis Martini** : conditions booléennes dans Langium (`AbstractCondition`, `NotCondition`, `BinaryCondition`), validateur Langium (dont les conflits de bus), tests sur la carte, rédaction du rapport.
+- **Virgile Lassagne** : extension LCD dans Langium (hiérarchie `Actuator`, `DisplayAction` avec texte et état `ON`/`OFF`, validation des 32 caractères et du bus, générateur `LiquidCrystal`), scénarios 7 à 9.
+- **Corentin Veillard** : premiers scénarios, DSL interne Groovy (`kernels/jvm`, `GroovuinoMLBasescript`, `ModelValidator`, `ToWiring`), portage des 9 scénarios, Docker.
