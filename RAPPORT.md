@@ -1,6 +1,6 @@
 # Rapport Lab 1 — ArduinoML
 
-**Université Côte d'Azur — SI5-M2 (2026–2027)** · Domain Specific Language (Julien Deantoni)
+**Université Côte d'Azur — SI5-M2 (2026–2027)** · Domain Specific Language (Julien Deantoni)  
 **Équipe :** Alexis Martini, Corentin Veillard, Virgile Lassagne · **Code :** [github.com/alexism244/dsl-jpipe](https://github.com/alexism244/dsl-jpipe)
 
 ---
@@ -26,7 +26,7 @@ Machine à états de Moore : une `App` contient des `Brick` et des `State` ; cha
 
 - **`Actuator → DigitalActuator | LCD`** : un LCD est une sortie, mais il se branche sur un bus et reçoit du texte.
 - **`Action → ActuatorAction | DisplayAction`** : chaque action ne référence que la brique qu'elle sait piloter, donc `screen <= HIGH` et `led <= "Hello"` sont rejetés par le linker, sans code de validation.
-- **`AbstractCondition → OneCondition | NotCondition | BinaryCondition`** (pattern *Composite*) : des expressions booléennes imbriquées, traduites en C++ par un parcours récursif.
+- **`AbstractCondition → OneCondition | NotCondition | BinaryCondition`** (pattern *Composite*) : des expressions booléennes imbriquées, traduites en C++ par un parcours récursif. À la génération, les `BounceGuard` (200 ms) sont évalués hors de l'expression booléenne (`if ((<cond>) && guard...)`) afin qu'un `not` n'inverse jamais l'anti-rebond.
 
 ### 2.2 Syntaxe concrète
 
@@ -165,6 +165,6 @@ LCD screen : bus 2      (avec le bouton sur D10)
 ## 6. Responsabilités
 
 - **Ensemble** : modèle de domaine (UML), choix de l'extension et des technologies.
-- **Alexis Martini** : conditions booléennes dans Langium (`AbstractCondition`, `BinaryCondition`), validateur Langium (dont les conflits de bus), tests sur la carte, rédaction du rapport.
+- **Alexis Martini** : conditions booléennes dans Langium (`AbstractCondition`, `NotCondition`, `BinaryCondition`), validateur Langium (dont les conflits de bus), tests sur la carte, rédaction du rapport.
 - **Virgile Lassagne** : extension LCD dans Langium (hiérarchie `Actuator`, `DisplayAction` avec texte et état `ON`/`OFF`, validation des 32 caractères et du bus, générateur `LiquidCrystal`), scénarios 7 à 9.
 - **Corentin Veillard** : premiers scénarios, DSL interne Groovy (`kernels/jvm`, `GroovuinoMLBasescript`, `ModelValidator`, `ToWiring`), portage des 9 scénarios, Docker.
