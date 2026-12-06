@@ -1,0 +1,10 @@
+# Keep the build context lean: no build artifacts, no frontend/CLI toolchain
+**/target/
+**/node_modules/
+**/out/
+**/dist/
+**/build/
+**/.git/
+**/*.ino
+**/*.stderr.txt
+/ino-output/
