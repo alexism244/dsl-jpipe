@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Essai Lottie</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<style>
+  body { font-family: sans-serif; display: flex; gap: 1rem; margin: 1rem; }
+  #scene { width: 400px; height: 400px; border: 1px solid #ccc; }
+  textarea { flex: 1; height: 90vh; font-family: monospace; font-size: 12px; }
+  #erreur { color: #b00; }
+</style>
+</head>
+<body>
+<div>
+  <div id="scene"></div>
+  <p>
+    Exemple :
+    <select id="exemple">
+      <option>cercle-apparait.json</option>
+      <option>cercle-bouge.json</option>
+      <option>deux-calques.json</option>
+    </select>
+  </p>
+  <p><label>Ou ouvrir un Lottie : <input type="file" id="fichier" accept=".json"></label></p>
+  <p><button id="jouer">Rejouer avec le JSON modifié</button></p>
+  <p id="erreur"></p>
+</div>
+<textarea id="json" spellcheck="false"></textarea>
+<script>
+  const zone = document.getElementById('json');
+  const erreur = document.getElementById('erreur');
+  let anim;
+
+  function jouer() {
+    erreur.textContent = '';
+    if (anim) anim.destroy();
+    try {
+      anim = lottie.loadAnimation({
+        container: document.getElementById('scene'),
+        renderer: 'svg', loop: true, autoplay: true,
+        animationData: JSON.parse(zone.value)
+      });
+    } catch (e) {
+      erreur.textContent = e.message;
+    }
+  }
+
+  async function charger(nom) {
+    zone.value = await (await fetch(nom)).text();
+    jouer();
+  }
+
+  document.getElementById('exemple').onchange = e => charger(e.target.value);
+  document.getElementById('fichier').onchange = async e => { zone.value = await e.target.files[0].text(); jouer(); };
+  document.getElementById('jouer').onclick = jouer;
+  charger('cercle-apparait.json');
+</script>
+</body>
+</html>
