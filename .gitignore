@@ -1,10 +1,2 @@
-embeddeds/haskell/dist
-
-# Python
-*.py[cod]
-
-
-
-externals/langium/ArduinoML/node_modules/
-
 .DS_Store
+.idea
