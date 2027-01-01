@@ -1,0 +1,1 @@
+E-COMPIL-01.motion.groovy:4:1: erreur E-COMPIL-01 : Unexpected input: 'circle(radius: 40, at: center\n'

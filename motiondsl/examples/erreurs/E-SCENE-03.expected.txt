@@ -1,0 +1,1 @@
+E-SCENE-03.motion.groovy:2: erreur E-SCENE-03 : place avant scene : déclarez la scène en premier

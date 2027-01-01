@@ -1,0 +1,1 @@
+E-TYPE-01.motion.groovy:3: erreur E-TYPE-01 : 'radius' attend un nombre positif, reçu grand

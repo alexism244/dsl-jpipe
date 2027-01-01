@@ -1,0 +1,1 @@
+E-SCENE-02.motion.groovy:3: erreur E-SCENE-02 : scène déjà déclarée (l. 2)

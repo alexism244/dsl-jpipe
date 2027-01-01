@@ -1,0 +1,1 @@
+E-POINT-01.motion.groovy:3: erreur E-POINT-01 : 'at' de place attend un point [x, y], reçu [150]

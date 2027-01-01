@@ -1,0 +1,1 @@
+E-VOCAB-01.motion.groovy:3:1: erreur E-VOCAB-01 : mot inconnu 'plce' (vocabulaire : scene, place, circle, hex, center)

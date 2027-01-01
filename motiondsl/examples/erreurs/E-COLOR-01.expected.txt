@@ -1,0 +1,1 @@
+E-COLOR-01.motion.groovy:3: erreur E-COLOR-01 : couleur invalide '#3B82F' : 6 chiffres hexadécimaux attendus (ex. '#1D9E75')

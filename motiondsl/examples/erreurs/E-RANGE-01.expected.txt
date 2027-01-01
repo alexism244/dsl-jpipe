@@ -1,0 +1,1 @@
+E-RANGE-01.motion.groovy:2: erreur E-RANGE-01 : 'fps' de scene doit être entre 1 et 120, reçu 500

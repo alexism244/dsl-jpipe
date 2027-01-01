@@ -1,0 +1,40 @@
+plugins {
+    id 'groovy'
+    id 'application'
+}
+
+group = 'motiondsl'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.apache.groovy:groovy:4.0.29'
+    implementation 'org.apache.groovy:groovy-json:4.0.29'
+
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'motiondsl.Main'
+    applicationName = 'motion'
+}
+
+tasks.withType(GroovyCompile).configureEach {
+    groovyOptions.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+    // les tests relisent les exemples et leurs sorties attendues
+    systemProperty 'motiondsl.examples', file('examples').absolutePath
+}
